@@ -31,7 +31,6 @@ dist-ssr
 *.sw?
 branch_structure.json
 config.bat
-.vscode/tasks.json
 init
 init.js
 api.js
