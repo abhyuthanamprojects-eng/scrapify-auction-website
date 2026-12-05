@@ -1,16 +1,52 @@
 name: Deploy Website to Cloudflare
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to authorize a production deployment
+        required: true
+        type: choice
+        options:
+          - DEPLOY
+
+concurrency:
+  group: scrapify-website-production
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  preflight:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require main branch and explicit confirmation
+        env:
+          DEPLOY_REF: ${{ github.ref }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          test "$DEPLOY_REF" = "refs/heads/main"
+          test "$CONFIRM" = "DEPLOY"
+      - name: Run security scan before deployment
+        run: bash scripts/security-scan.sh
+
+  deploy:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
