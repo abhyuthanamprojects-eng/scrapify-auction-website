@@ -157,7 +157,7 @@ export async function loadOrders(): Promise<Order[]> {
     type: orderType(row.type),
     vendorId: String(row.vendor_code ?? row.vendor_id ?? ''),
     vendorName: String(row.vendor_name ?? row.counterparty ?? ''),
-    totalValue: num(row.total_value_inr ?? row.amount_inr ?? row.total_inr),
+    totalValue: num(row.total_amount_inr ?? row.total_value_inr ?? row.amount_inr ?? row.total_inr),
     gstAmount: num(row.gst_amount_inr ?? row.gst_inr),
     status: String(row.status ?? 'draft') as Order['status'],
     issuedDate: String(row.issued_date ?? row.created_at ?? ''),

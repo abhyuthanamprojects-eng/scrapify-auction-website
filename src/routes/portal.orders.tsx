@@ -91,7 +91,7 @@ function OrdersContent() {
         >
           {vendorOrders.map((o) => {
             const done = o.milestones.filter((m) => m.status === "completed").length;
-            const pct = Math.round((done / o.milestones.length) * 100);
+            const pct = o.milestones.length ? Math.round((done / o.milestones.length) * 100) : 0;
 
             return (
               <tr key={o.id}>
@@ -125,6 +125,9 @@ function OrdersContent() {
                   </Pill>
                 </td>
                 <td className="py-3">
+                  {o.eventId && <Link to="/results/$id" params={{ id: o.eventId }} className="mr-2 text-sm font-semibold underline">
+                    Payment details
+                  </Link>}
                   <button
                     onClick={() => toast.info(`Gate pass for ${o.orderNumber} is not available from the API.`)}
                     className="inline-flex items-center gap-1 rounded-lg bg-[color:var(--navy)] px-3 py-1 text-xs font-bold text-white hover:brightness-110"

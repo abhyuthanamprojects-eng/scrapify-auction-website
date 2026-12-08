@@ -31,7 +31,7 @@ export const Route = createFileRoute("/results/$id")({
       };
     }
     const { lot } = loaderData;
-    const desc = `Auction result, award letter and payable summary (GST 18%, TCS 1%, less EMD) for ${lot.title}.`;
+    const desc = `Auction result and order payment summary for ${lot.title}.`;
     return {
       meta: [
         { title: `Result · ${lot.title} — Scrapify Auction` },
@@ -60,38 +60,56 @@ export const Route = createFileRoute("/results/$id")({
 function ResultPage() {
   const { lot } = Route.useLoaderData() as { lot: Lot };
   const [authoritativeResult, setAuthoritativeResult] = useState<any>(null);
+  const [resultError, setResultError] = useState(false);
   const [order, setOrder] = useState<any>(null);
+  const [auctionOrders, setAuctionOrders] = useState<any[]>([]);
   const [actionBusy, setActionBusy] = useState(false);
+  const [paymentDetails, setPaymentDetails] = useState<Record<string, string>>({});
+  const [proof, setProof] = useState<File | null>(null);
 
   useEffect(() => {
-    Promise.all([
-      api.getAuctionResult(lot.id),
-      api.getOrders(),
-    ]).then(([resultResponse, ordersResponse]) => {
-      setAuthoritativeResult(resultResponse.data ?? resultResponse);
+    let active = true;
+    setAuthoritativeResult(null);
+    setResultError(false);
+    setAuctionOrders([]);
+    setOrder(null);
+    setProof(null);
+    setRef("");
+    void api.getPlatformConfig().then((response) => {
+      if (active) setPaymentDetails(response.auction_payment_details ?? {});
+    }).catch(() => { if (active) setPaymentDetails({}); });
+    void api.getAuctionResult(lot.id).then((response) => {
+      if (active) setAuthoritativeResult(response.data ?? response);
+    }).catch(() => { if (active) setResultError(true); });
+    void api.getOrders().then((ordersResponse) => {
+      if (!active) return;
       const rows = Array.isArray(ordersResponse?.data) ? ordersResponse.data : [];
-      setOrder(rows.find((row: any) => String(row.auction_id) === lot.id) ?? null);
-    }).catch(() => {
-      // The result endpoint is authoritative; do not synthesize a local result.
-    });
+      const matching = rows.filter((row: any) => String(row.auction_id) === lot.id);
+      setAuctionOrders(matching);
+      setOrder(matching[0] ?? null);
+    }).catch(() => { if (active) setResultError(true); });
+    return () => { active = false; };
   }, [lot.id]);
 
   const participant = authoritativeResult?.participant;
   const myBid = participant?.amount == null ? null : Number(participant.amount);
   const outcome: "won" | "lost" | "reserve" = participant?.reserve_not_met
     ? "reserve"
-    : participant?.rank === 1
+    : order || [1, "H1", "L1"].includes(participant?.rank)
       ? "won"
       : "lost";
-  const emdHeld = Number(authoritativeResult?.emd?.amount ?? 0);
+  const emdHeld = Number(order?.emd_applied_inr ?? authoritativeResult?.emd?.amount ?? 0);
   const sum = {
-    h1: myBid ?? Number(authoritativeResult?.final_value ?? 0),
-    gst: Math.round((myBid ?? Number(authoritativeResult?.final_value ?? 0)) * 0.18),
-    tcs: Math.round((myBid ?? Number(authoritativeResult?.final_value ?? 0)) * 1.18 * 0.01),
+    h1: Number(order?.winning_amount_inr ?? myBid ?? 0),
+    gst: Number(order?.gst_amount_inr ?? 0),
+    tcs: Number(order?.tcs_amount_inr ?? 0),
   };
-  const total = sum.h1 + sum.gst + sum.tcs;
-  const balance = Math.max(0, total - emdHeld);
-  const payment = order?.paid_at ? { reference: "Recorded by API" } : null;
+  const total = Number(order?.total_amount_inr ?? 0);
+  const balance = Number(order?.balance_due_inr ?? 0);
+  const payment = Boolean(order?.paid_at);
+  const submission = order?.payment_submission;
+  const hasBank = ["bank_name", "account_name", "account_number", "ifsc"].every((key) => paymentDetails[key]);
+  const hasInstructions = hasBank || !!paymentDetails.upi_id || !!paymentDetails.qr_url;
   const pickup = order?.pickup ?? null;
   const participation = { emd: authoritativeResult?.emd?.status ?? "not_paid" };
   const [ref, setRef] = useState("");
@@ -122,8 +140,8 @@ function ResultPage() {
             )}
             <div>
               <h1 className="font-display text-2xl font-extrabold text-foreground">
-                {!authoritativeResult
-                  ? "Loading verified result…"
+                {!authoritativeResult && !order
+                  ? resultError ? "Auction result unavailable" : "Loading verified result…"
                   : outcome === "won"
                   ? "You won this auction"
                   : outcome === "reserve"
@@ -175,52 +193,88 @@ function ResultPage() {
           </section>
         )}
 
-        {outcome === "won" ? (
+        {outcome === "won" || order ? (
           <>
             <section className="mt-6 card-soft p-6">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold">Payable summary</h2>
+                  <h2 className="font-display text-lg font-bold">Payable summary</h2>
                 <button className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-[color:var(--auction)]">
                   <Download className="h-3.5 w-3.5" /> Award letter (PDF)
                 </button>
               </div>
-              <dl className="mt-4 overflow-hidden rounded-xl border border-border text-sm">
+              {auctionOrders.length > 1 && <label className="mt-4 block text-sm">Order
+                <select value={order?.id ?? ""} className="ml-2 rounded border p-1" disabled={actionBusy} onChange={(event) => {
+                  setOrder(auctionOrders.find((row) => row.id === event.target.value));
+                  setProof(null);
+                  setRef("");
+                }}>
+                  {auctionOrders.map((row) => <option key={row.id} value={row.id}>{row.id}{row.lot_id ? ` · ${row.lot_id}` : ""}</option>)}
+                </select>
+              </label>}
+              {order ? <dl className="mt-4 overflow-hidden rounded-xl border border-border text-sm">
                 <Money label="H1 value" value={sum.h1} />
-                <Money label="GST @ 18%" value={sum.gst} />
-                <Money label="TCS @ 1% (on value + GST)" value={sum.tcs} />
+                <Money label="GST" value={sum.gst} />
+                <Money label="TCS" value={sum.tcs} />
                 <Money label="Total" value={total} strong />
                 <Money label="Less EMD held" value={-emdHeld} />
                 <Money label="Balance payable" value={balance} strong />
-              </dl>
+              </dl> : <p className="mt-3 text-sm">Order details will appear once the order has been issued.</p>}
             </section>
 
             <section className="mt-6 card-soft p-6">
               <h2 className="font-display text-lg font-bold">Balance payment</h2>
               {payment ? (
                 <p className="mt-2 text-sm text-emerald-700">
-                  Payment reference <b>{payment.reference}</b> submitted — awaiting
-                  finance confirmation.
+                  Payment verified by finance.
                 </p>
+              ) : submission?.status === "pending" ? (
+                <p className="mt-2 text-sm">Reference {submission.transaction_id} is awaiting finance review. Check this page again for the decision.</p>
+              ) : !order || order.status !== "awaiting_payment" || !hasInstructions ? (
+                <p className="mt-2 text-sm">Payment instructions are currently unavailable for this order.</p>
               ) : (
-                <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                <div className="mt-3 grid gap-3 text-sm">
+                  <p>Transfer {formatINR(balance)}, then upload your receipt for finance review.</p>
+                  {submission?.status === "rejected" && <p role="alert">Proof rejected: {submission.rejection_reason}</p>}
+                  {hasBank && <p>{paymentDetails.bank_name} · {paymentDetails.account_name}<br />Account {paymentDetails.account_number} · IFSC {paymentDetails.ifsc}</p>}
+                  {paymentDetails.upi_id && <p>UPI ID: {paymentDetails.upi_id}</p>}
+                  {paymentDetails.qr_url && <img className="w-40" src={paymentDetails.qr_url} alt="Auction payment QR code" />}
                   <input
                     value={ref}
                     onChange={(e) => setRef(e.target.value)}
-                    placeholder="NEFT / RTGS / gateway reference"
+                    aria-label="UTR or transaction ID"
+                    placeholder="UTR or transaction ID"
+                    maxLength={120}
                     className="flex-1 rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
                   />
+                  <input key={order.id} aria-label="Payment receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    if (file && file.size > 10 * 1024 * 1024) {
+                      event.target.value = "";
+                      setProof(null);
+                      window.alert("Choose a receipt up to 10 MB.");
+                      return;
+                    }
+                    setProof(file);
+                  }} />
                   <button
-                    disabled={!ref.trim() || !order || actionBusy}
+                    disabled={!ref.trim() || !proof || !order || actionBusy}
                     onClick={async () => {
-                      if (!order) return;
+                      if (!order || !proof) return;
                       setActionBusy(true);
-                      try { await api.payOrder(order.id, { method: "manual", reference: ref.trim() }); setOrder({ ...order, paid_at: new Date().toISOString(), status: "paid" }); }
+                      try {
+                        const response = await api.submitOrderPayment(order.id, ref.trim(), proof);
+                        const updated = { ...order, payment_submission: response.payment };
+                        setOrder(updated);
+                        setAuctionOrders((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+                        setProof(null);
+                        setRef("");
+                      }
                       catch (error) { window.alert(error instanceof Error ? error.message : "Payment could not be recorded."); }
                       finally { setActionBusy(false); }
                     }}
                     className="rounded-full bg-[color:var(--auction)] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                   >
-                    {actionBusy ? "Recording…" : "Submit payment"}
+                    {actionBusy ? "Uploading…" : "Submit payment proof"}
                   </button>
                 </div>
               )}
@@ -250,7 +304,7 @@ function ResultPage() {
                   />
                   <button
                     disabled={!slot || !payment || !order || actionBusy}
-                    title={!payment ? "Submit the balance payment first" : undefined}
+                    title={!payment ? "Finance must verify the balance payment first" : undefined}
                     onClick={async () => {
                       if (!order) return;
                       const start = new Date(slot);

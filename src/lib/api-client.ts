@@ -79,7 +79,7 @@ class ScrapifyApiClient {
 
     // A JSON Content-Type is not CORS-safelisted. Only send it when there is a
     // body, so ordinary GET/DELETE requests do not create avoidable preflights.
-    if (options.body !== undefined && options.body !== null) {
+    if (options.body !== undefined && options.body !== null && !(options.body instanceof FormData)) {
       headers["Content-Type"] ??= "application/json";
     }
 
@@ -458,6 +458,7 @@ class ScrapifyApiClient {
       web_registration_fee_required?: boolean;
       currency: string;
       auction_edit_lock_hours: number;
+      auction_payment_details?: Record<string, string>;
     }>("/platform-config");
   }
 
@@ -822,10 +823,13 @@ class ScrapifyApiClient {
     return this.request<any>(`/orders/${code}`);
   }
 
-  async payOrder(code: string, data: any) {
+  async submitOrderPayment(code: string, transactionId: string, proof: File) {
+    const form = new FormData();
+    form.set("transaction_id", transactionId);
+    form.set("proof", proof);
     return this.request<any>(`/orders/${code}/pay`, {
       method: "POST",
-      body: JSON.stringify(data),
+      body: form,
     });
   }
 
