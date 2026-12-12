@@ -72,8 +72,10 @@ class ScrapifyApiClient {
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+    const requestId = globalThis.crypto?.randomUUID?.() ?? `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const headers: Record<string, string> = {
       Accept: "application/json",
+      "X-Request-ID": requestId,
       ...((options.headers as Record<string, string>) || {}),
     };
 
@@ -117,9 +119,11 @@ class ScrapifyApiClient {
             status?: number;
             code?: string;
             retryAfter?: number;
+            requestId?: string;
           };
           error.status = res.status;
           error.code = json.error?.code ?? json.code;
+          error.requestId = json.error?.request_id ?? res.headers.get("X-Request-ID") ?? requestId;
           const retryAfter = Number(res.headers.get("Retry-After"));
           if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfter = retryAfter;
           if (
@@ -336,6 +340,12 @@ class ScrapifyApiClient {
     return this.request<any>("/kyb/gstin/verify", {
       method: "POST",
       body: JSON.stringify({ gstin, business_name }),
+    });
+  }
+  async requestGstinManualReview(gstin: string, reason: string) {
+    return this.request<any>("/kyb/gstin/manual-review", {
+      method: "POST",
+      body: JSON.stringify({ gstin, reason }),
     });
   }
   async verifyPan(data: { pan: string; name?: string; date_of_birth?: string }) {

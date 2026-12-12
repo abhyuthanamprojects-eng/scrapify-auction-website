@@ -108,6 +108,22 @@ const rateLimitSeconds = (cause: unknown) => {
   );
 };
 
+const gstProviderFailureMessage = (code?: string) => {
+  switch (code) {
+    case "PROVIDER_AUTH_FAILED":
+      return "GST verification is temporarily unavailable because the provider could not authenticate. Retry shortly or request manual review below.";
+    case "PROVIDER_NOT_CONFIGURED":
+      return "GST verification is temporarily unavailable because the provider is not configured. You can request controlled manual review below.";
+    case "PROVIDER_TIMEOUT":
+      return "GST verification timed out. Retry the verification, or request controlled manual review if the provider remains unavailable.";
+    case "PROVIDER_UNAVAILABLE":
+    case "RATE_LIMITED":
+      return "GST verification is temporarily unavailable. Retry shortly, or request controlled manual review below.";
+    default:
+      return "This GSTIN could not be verified. Check the number and retry. Unverified details cannot be accepted automatically.";
+  }
+};
+
 function RegisterWizard() {
   const { state, update } = useRegistration();
   const step = state.step;
@@ -961,6 +977,9 @@ function Step3({
   const [gstLookup, setGstLookup] = useState<Record<string, any> | null>(null);
   const [gstLoading, setGstLoading] = useState(false);
   const [gstError, setGstError] = useState<string | null>(null);
+  const [gstErrorCode, setGstErrorCode] = useState<string | undefined>();
+  const [gstRequestReference, setGstRequestReference] = useState<string | undefined>();
+  const [gstManualReview, setGstManualReview] = useState(Boolean(state.gstManualReview));
   const [gstAddressAutofilled, setGstAddressAutofilled] = useState(false);
   const gstDebounce = useRef<number | undefined>(undefined);
   const gstRequestId = useRef(0);
@@ -997,6 +1016,10 @@ function Step3({
     }));
     setGstLookup(null);
     setGstError(null);
+    setGstErrorCode(undefined);
+    setGstRequestReference(undefined);
+    setGstManualReview(false);
+    update({ gstManualReview: false });
     setGstAddressAutofilled(false);
     if (!isGstin(gstin)) {
       gstLookupValue.current = null;
@@ -1033,24 +1056,53 @@ function Step3({
         setGstLookup(details);
         setGstAddressAutofilled(Boolean(address));
         setGstError(null);
+        setGstErrorCode(undefined);
+        setGstRequestReference(undefined);
+        setGstManualReview(false);
+        update({ gstManualReview: false });
         if (isIndianPincode(gstPincode)) {
           void onPincodeChange(gstPincode);
         }
       } catch (cause) {
         if (requestId !== gstRequestId.current) return;
         setGstLookup(null);
-        const error = cause as Error & { status?: number };
-        setGstError(
-          error.status === 429
-            ? "GST verification is temporarily rate-limited. Please wait a moment and try again."
-            : error instanceof Error
-              ? error.message
-              : "GSTIN verification failed.",
-        );
+        const error = cause as Error & { status?: number; code?: string; requestId?: string };
+        setGstErrorCode(error.status === 429 ? "RATE_LIMITED" : error.code);
+        setGstRequestReference(error.requestId);
+        setGstError(error.status === 429 ? gstProviderFailureMessage("RATE_LIMITED") : gstProviderFailureMessage(error.code));
       } finally {
         if (requestId === gstRequestId.current) setGstLoading(false);
       }
     }, 500);
+  };
+
+  const retryGstin = () => {
+    gstLookupValue.current = null;
+    onGstinChange(f.gstNumber);
+  };
+
+  const requestManualGstinReview = async () => {
+    if (!isGstin(f.gstNumber)) return;
+    setGstLoading(true);
+    setGstError(null);
+    try {
+      const response = await api.requestGstinManualReview(
+        f.gstNumber,
+        "GST provider verification was unavailable during registration; applicant requested controlled manual review.",
+      );
+      const details = response?.data ?? response;
+      setGstManualReview(true);
+      setGstLookup({ ...details, gstin: f.gstNumber, gstin_status: "GSTIN_REVIEW_REQUIRED" });
+      setGstError(null);
+      update({ gstManualReview: true });
+    } catch (cause) {
+      const error = cause as Error & { requestId?: string; code?: string };
+      setGstErrorCode(error.code);
+      setGstRequestReference(error.requestId);
+      setGstError(error instanceof Error ? error.message : "Manual review could not be requested.");
+    } finally {
+      setGstLoading(false);
+    }
   };
 
   const onBankChange = (key: "bankAccount" | "bankIfsc", value: string) => {
@@ -1219,7 +1271,7 @@ function Step3({
     isIndianMobile(f.contactMobile) &&
     isEmail(f.contactEmail) &&
     isGstin(f.gstNumber) &&
-    gstLookup?.gstin_status === "GSTIN_VERIFIED" &&
+    (gstLookup?.gstin_status === "GSTIN_VERIFIED" || gstManualReview) &&
     f.entityType.trim().length > 0 &&
     isPan(f.panNumber) &&
     isBankAccount(f.bankAccount) &&
@@ -1227,6 +1279,39 @@ function Step3({
     bankLookup?.bank_verification_status === "BANK_VERIFIED" &&
     (!warehouseRequired ||
       (warehouseComplete && isIndianPincode(f.warehousePincode) && warehousePincodeResolved));
+
+  const requirementChecks = [
+    {
+      label: "GSTIN verified or routed to Admin manual review",
+      complete: gstLookup?.gstin_status === "GSTIN_VERIFIED" || gstManualReview,
+    },
+    {
+      label: "Company identity, entity type, and PAN completed",
+      complete: Boolean(f.companyName.trim() && f.entityType.trim() && isPan(f.panNumber)),
+    },
+    {
+      label: "Registered address and PIN code resolved",
+      complete: Boolean(f.registeredAddress.trim() && isIndianPincode(f.pincode) && pincodeResolved),
+    },
+    {
+      label: "Bank account verified",
+      complete: bankLookup?.bank_verification_status === "BANK_VERIFIED",
+    },
+    {
+      label: "Required GST, PAN, and cancelled-cheque documents uploaded",
+      complete: Boolean(gstFile && panFile && chequeFile),
+    },
+    {
+      label: "Material interest selected and Terms accepted",
+      complete: materials.length > 0 && terms,
+    },
+    ...(warehouseRequired
+      ? [{
+          label: "Warehouse details and PIN code resolved",
+          complete: warehouseComplete && isIndianPincode(f.warehousePincode) && warehousePincodeResolved,
+        }]
+      : []),
+  ];
 
   const submit = async () => {
     if (!formComplete) return;
@@ -1289,6 +1374,7 @@ function Step3({
       await api.submitVendorKyc(vendorCode);
       update({
         ...f,
+          gstManualReview,
         vendorCode,
         gstFile: gstFile!.name,
         panFile: panFile!.name,
@@ -1346,7 +1432,23 @@ function Step3({
             </div>
           </div>
         )}
-        {gstError && <p className="mt-2 text-xs text-destructive">{gstError}</p>}
+        {gstManualReview && (
+          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-900">
+            GSTIN verification is pending Admin manual review. The GSTIN is not treated as verified, and your account will remain restricted until review is complete.
+          </div>
+        )}
+        {gstError && (
+          <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+            <p>{gstError}</p>
+            {gstRequestReference && <p className="mt-1 font-mono text-[11px]">Request ID: {gstRequestReference}</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="rounded-md border border-destructive/30 px-2 py-1 font-medium" onClick={retryGstin} disabled={gstLoading}>Retry GST verification</button>
+              {["PROVIDER_AUTH_FAILED", "PROVIDER_NOT_CONFIGURED", "PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE", "RATE_LIMITED"].includes(gstErrorCode ?? "") && (
+                <button type="button" className="rounded-md border border-amber-600/40 px-2 py-1 font-medium text-amber-800" onClick={requestManualGstinReview} disabled={gstLoading}>Request manual review</button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -1354,17 +1456,17 @@ function Step3({
           label="Company Name"
           value={f.companyName}
           onChange={set("companyName")}
-          disabled
-          readOnly
-          placeholder="Filled from verified GSTIN"
+          disabled={!gstManualReview}
+          readOnly={!gstManualReview}
+          placeholder={gstManualReview ? "Enter the legal company name for Admin review" : "Filled from verified GSTIN"}
         />
         <Field
           label="Detected Entity Type"
           value={f.entityType}
           onChange={set("entityType")}
-          disabled
-          readOnly
-          placeholder="Filled from verified GSTIN"
+          disabled={!gstManualReview}
+          readOnly={!gstManualReview}
+          placeholder={gstManualReview ? "Enter the legal entity type for Admin review" : "Filled from verified GSTIN"}
         />
         <Field
           label="Registered Address"
@@ -1377,9 +1479,9 @@ function Step3({
           label="PAN Number (from GSTIN)"
           value={f.panNumber}
           onChange={set("panNumber")}
-          disabled
-          readOnly
-          placeholder="Filled from verified GSTIN"
+          disabled={!gstManualReview}
+          readOnly={!gstManualReview}
+          placeholder={gstManualReview ? "Enter PAN for Admin review" : "Filled from verified GSTIN"}
           required
         />
         <Field
@@ -1626,14 +1728,37 @@ function Step3({
         </label>
       </div>
 
+      <div className="rounded-xl border border-border bg-card p-4" aria-live="polite">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Before you continue
+        </div>
+        <ul className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+          {requirementChecks.map((check) => (
+            <li key={check.label} className={check.complete ? "text-emerald-700" : "text-muted-foreground"}>
+              <span className="mr-2 inline-flex align-middle" aria-hidden="true">
+                {check.complete ? <Check className="h-3.5 w-3.5" /> : <CircleDot className="h-3.5 w-3.5" />}
+              </span>
+              {check.label}
+            </li>
+          ))}
+        </ul>
+      </div>
+
       <div className="flex items-center gap-3">
         <SecondaryButton onClick={() => update({ step: 2 })}>
           <ChevronLeft className="h-4 w-4" /> Back
         </SecondaryButton>
-        <PrimaryButton onClick={submit} disabled={!formComplete || busy}>
+        <PrimaryButton
+          onClick={submit}
+          disabled={!formComplete || busy}
+          aria-describedby="registration-continue-help"
+        >
           {busy ? "Uploading…" : "Continue"}
         </PrimaryButton>
       </div>
+      <p id="registration-continue-help" className="text-xs text-muted-foreground">
+        Continue becomes available when every item above is complete.
+      </p>
       {error && <ErrorLine>{error}</ErrorLine>}
     </FormShell>
   );

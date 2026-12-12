@@ -148,14 +148,7 @@ function AuthPage() {
         window.dispatchEvent(new CustomEvent("scrapify:auth"));
         navigate({ to: target(search.redirect ?? null, workspace) });
       } catch (err) {
-        const code = (err as { code?: string })?.code;
-        setError(
-          code === "ROLE_CONTEXT_MISMATCH"
-            ? `This account is registered as a ${role === "buyer" ? "Seller" : "Buyer"}. Please use ${role === "buyer" ? "Seller" : "Buyer"} Login.`
-            : code === "ADMIN_LOGIN_NOT_ALLOWED_HERE"
-              ? "This is an internal account. Use the separate Admin Portal to sign in."
-              : err instanceof Error ? err.message : "Login failed.",
-        );
+        setError("Invalid email/mobile or password.");
       } finally { setBusy(false); }
       return;
     }
@@ -212,16 +205,7 @@ function AuthPage() {
         return;
       }
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      setError(
-      code === "ROLE_CONTEXT_MISMATCH"
-          ? `This account is registered as a ${role === "buyer" ? "Seller" : "Buyer"}. Please use ${role === "buyer" ? "Seller" : "Buyer"} Login.`
-          : code === "ADMIN_LOGIN_NOT_ALLOWED_HERE"
-          ? "This is an internal account. Use the separate Admin Portal to sign in."
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong",
-      );
+      setError("Invalid email/mobile or password.");
     } finally {
       setBusy(false);
     }

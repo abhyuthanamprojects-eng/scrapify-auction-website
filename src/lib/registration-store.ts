@@ -36,6 +36,7 @@ export type RegistrationState = {
   city: string;
   state: string;
   gstNumber: string;
+  gstManualReview: boolean;
   entityType: string;
   panNumber: string;
   turnoverBand: string;
@@ -87,6 +88,7 @@ export const emptyRegistration = (): RegistrationState => ({
   city: "",
   state: "",
   gstNumber: "",
+  gstManualReview: false,
   entityType: "",
   panNumber: "",
   turnoverBand: "",
