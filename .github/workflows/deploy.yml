@@ -1,6 +1,8 @@
 name: Deploy Website to Cloudflare
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm:
@@ -22,17 +24,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Require main branch and explicit confirmation
+      - name: Validate deployment trigger
         env:
           DEPLOY_REF: ${{ github.ref }}
+          DEPLOY_EVENT: ${{ github.event_name }}
           CONFIRM: ${{ inputs.confirm }}
         run: |
           test "$DEPLOY_REF" = "refs/heads/main"
-          test "$CONFIRM" = "DEPLOY"
+          if [ "$DEPLOY_EVENT" = "workflow_dispatch" ]; then
+            test "$CONFIRM" = "DEPLOY"
+          fi
       - name: Run security scan before deployment
+        env:
+          BASE_SHA: ${{ github.event.before }}
         run: bash scripts/security-scan.sh
 
   deploy:
@@ -45,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4
