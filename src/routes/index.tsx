@@ -5,7 +5,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { MobileAppSection } from "@/components/mobile-app-section";
 import { LotCard } from "@/components/lot-card";
-import { formatINR, getAuctions, getCategories, type Lot } from "@/lib/auction-data";
+import { fallbackImageForCategory, formatINR, formatIstDateTime, getAuctions, getCategories, type Lot } from "@/lib/auction-data";
+import { canonicalLink, jsonLdScript, SITE_ORIGIN } from "@/lib/seo";
 import heroImg from "@/assets/hero-scrapyard.jpg";
 
 export const Route = createFileRoute("/")({
@@ -33,6 +34,25 @@ export const Route = createFileRoute("/")({
         content:
           "Forward & reverse auctions, RFx, and rate contracts for enterprise and PSU buyers and sellers.",
       },
+    ],
+    links: [canonicalLink("/")],
+    scripts: [
+      jsonLdScript({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            name: "Scrapify Auctions",
+            url: SITE_ORIGIN,
+            logo: `${SITE_ORIGIN}/logo.svg`,
+          },
+          {
+            "@type": "WebSite",
+            name: "Scrapify Auctions",
+            url: SITE_ORIGIN,
+          },
+        ],
+      }),
     ],
   }),
   component: Marketplace,
@@ -72,12 +92,15 @@ function Marketplace() {
     <div className="min-h-screen bg-background">
       <SiteHeader />
 
+      <main id="main-content">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[color:var(--navy)] text-white">
         <div className="absolute inset-0">
           <img
             src={heroImg}
             alt=""
+            fetchPriority="high"
+            decoding="async"
             className="h-full w-full object-cover opacity-30"
             width={1920}
             height={1080}
@@ -92,7 +115,7 @@ function Marketplace() {
             <h1 className="mt-4 font-display text-4xl font-extrabold leading-[1.05] sm:text-6xl">
               Enterprise sourcing
               <br />
-              &amp; auctions, <span className="text-[color:var(--auction)]">live</span> and
+              &amp; auctions, <span className="text-[color:var(--auction-bright)]">live</span> and
               transparent.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-white/70">
@@ -193,6 +216,7 @@ function Marketplace() {
             )}
           </label>
           <select
+            aria-label="Filter by category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="rounded-full border border-border bg-background px-3 py-2 text-sm outline-none"
@@ -204,6 +228,7 @@ function Marketplace() {
             ))}
           </select>
           <select
+            aria-label="Filter by location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             className="rounded-full border border-border bg-background px-3 py-2 text-sm outline-none"
@@ -224,7 +249,7 @@ function Marketplace() {
               onClick={() => setCategory(c)}
               className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
                 category === c
-                  ? "border-[color:var(--auction)] bg-[color:var(--auction)]/10 text-[color:var(--auction)]"
+                  ? "border-[color:var(--auction)] bg-[color:var(--auction)] text-white"
                   : "border-border bg-card text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -282,6 +307,7 @@ function Marketplace() {
 
       {/* Mobile App Download */}
       <MobileAppSection />
+      </main>
 
       <SiteFooter />
       {detailsLot && (
@@ -315,18 +341,16 @@ function CatalogueDrawer({ lot, onClose }: { lot: Lot; onClose: () => void }) {
   }, [onClose]);
 
   const startsAt = lot.startsAt;
-  const fmt = (ms: number) =>
-    new Date(ms).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const fallbackImg = fallbackImageForCategory(lot.category);
+  const [drawerImg, setDrawerImg] = useState(lot.image);
+  useEffect(() => {
+    setDrawerImg(lot.image);
+  }, [lot.image]);
 
   return (
     <div className="fixed inset-0 z-50 flex">
       <button
+        type="button"
         aria-label="Close catalogue"
         onClick={onClose}
         className="flex-1 bg-black/50 backdrop-blur-sm"
@@ -342,6 +366,8 @@ function CatalogueDrawer({ lot, onClose }: { lot: Lot; onClose: () => void }) {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close catalogue"
             onClick={onClose}
             className="grid h-9 w-9 place-items-center rounded-full border border-border hover:bg-muted"
           >
@@ -349,7 +375,15 @@ function CatalogueDrawer({ lot, onClose }: { lot: Lot; onClose: () => void }) {
           </button>
         </div>
 
-        <img src={lot.image} alt={lot.title} className="h-64 w-full object-cover" />
+        <img
+          src={drawerImg}
+          alt={lot.title}
+          decoding="async"
+          onError={() => {
+            if (drawerImg !== fallbackImg) setDrawerImg(fallbackImg);
+          }}
+          className="h-64 w-full object-cover"
+        />
 
         <div className="space-y-5 p-6">
           <p className="text-sm text-muted-foreground">{lot.description}</p>
@@ -364,8 +398,8 @@ function CatalogueDrawer({ lot, onClose }: { lot: Lot; onClose: () => void }) {
               label="Auction Type"
               value={lot.auctionType === "reverse" ? "Reverse" : "Forward"}
             />
-            <Row label="Starts" value={fmt(startsAt)} icon={Clock} />
-            <Row label="Ends" value={fmt(lot.endsAt)} icon={Clock} />
+            <Row label="Starts" value={formatIstDateTime(startsAt)} icon={Clock} />
+            <Row label="Ends" value={formatIstDateTime(lot.endsAt)} icon={Clock} />
             <Row label="Reserve" value={formatINR(lot.reserve)} />
             <Row label="Increment" value={formatINR(lot.increment)} />
             <Row label="EMD" value={formatINR(lot.emd)} />

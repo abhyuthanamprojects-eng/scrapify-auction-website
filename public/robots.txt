@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /portal
+Disallow: /console
+Disallow: /dashboard
+Disallow: /wallet
+Disallow: /notifications
+Disallow: /my-bids
+Disallow: /business-verification
+Disallow: /seller
+
+Sitemap: https://scrapifyauctions.com/sitemap.xml

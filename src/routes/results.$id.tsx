@@ -11,9 +11,10 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { getLot, formatINR, type Lot } from "@/lib/auction-data";
+import { getLot, formatINR, formatIstDateTime, type Lot } from "@/lib/auction-data";
 import { api } from "@/lib/api-client";
 import { EMD_LABEL } from "@/lib/customer-flow";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/results/$id")({
   loader: async ({ params }) => {
@@ -40,6 +41,7 @@ export const Route = createFileRoute("/results/$id")({
         { property: "og:description", content: desc },
         { name: "robots", content: "noindex" },
       ],
+      links: [canonicalLink(`/results/${lot.id}`)],
     };
   },
   component: ResultPage,
@@ -57,10 +59,12 @@ export const Route = createFileRoute("/results/$id")({
   ),
 });
 
+type ResultLoadStatus = "loading" | "guest" | "unauthorized" | "forbidden" | "not_found" | "error" | "ready";
+
 function ResultPage() {
   const { lot } = Route.useLoaderData() as { lot: Lot };
   const [authoritativeResult, setAuthoritativeResult] = useState<any>(null);
-  const [resultError, setResultError] = useState(false);
+  const [resultStatus, setResultStatus] = useState<ResultLoadStatus>("loading");
   const [order, setOrder] = useState<any>(null);
   const [auctionOrders, setAuctionOrders] = useState<any[]>([]);
   const [actionBusy, setActionBusy] = useState(false);
@@ -70,37 +74,52 @@ function ResultPage() {
   useEffect(() => {
     let active = true;
     setAuthoritativeResult(null);
-    setResultError(false);
     setAuctionOrders([]);
     setOrder(null);
     setProof(null);
     setRef("");
+    if (!api.getToken()) {
+      setResultStatus("guest");
+      return () => { active = false; };
+    }
+    setResultStatus("loading");
     void api.getPlatformConfig().then((response) => {
       if (active) setPaymentDetails(response.auction_payment_details ?? {});
     }).catch(() => { if (active) setPaymentDetails({}); });
     void api.getAuctionResult(lot.id).then((response) => {
-      if (active) setAuthoritativeResult(response.data ?? response);
-    }).catch(() => { if (active) setResultError(true); });
-    if (api.getToken()) {
-      void api.getOrders().then((ordersResponse) => {
-        if (!active) return;
-        const rows = Array.isArray(ordersResponse?.data) ? ordersResponse.data : [];
-        const matching = rows.filter((row: any) => String(row.auction_id) === lot.id);
-        setAuctionOrders(matching);
-        setOrder(matching[0] ?? null);
-      }).catch(() => {});
-    }
+      if (!active) return;
+      setAuthoritativeResult(response.data ?? response);
+      setResultStatus("ready");
+    }).catch((err: unknown) => {
+      if (!active) return;
+      const status = (err as { status?: number } | null)?.status;
+      if (status === 401) setResultStatus("unauthorized");
+      else if (status === 403) setResultStatus("forbidden");
+      else if (status === 404) setResultStatus("not_found");
+      else setResultStatus("error");
+    });
+    void api.getOrders().then((ordersResponse) => {
+      if (!active) return;
+      const rows = Array.isArray(ordersResponse?.data) ? ordersResponse.data : [];
+      const matching = rows.filter((row: any) => String(row.auction_id) === lot.id);
+      setAuctionOrders(matching);
+      setOrder(matching[0] ?? null);
+    }).catch(() => {});
     return () => { active = false; };
   }, [lot.id]);
 
   const participant = authoritativeResult?.participant;
   const myBid = participant?.amount == null ? null : Number(participant.amount);
-  const outcome: "won" | "lost" | "reserve" = participant?.reserve_not_met
-    ? "reserve"
-    : order || [1, "H1", "L1"].includes(participant?.rank)
-      ? "won"
-      : "lost";
-  const emdHeld = Number(order?.emd_applied_inr ?? authoritativeResult?.emd?.amount ?? 0);
+  const resultReady = resultStatus === "ready" && Boolean(authoritativeResult || order);
+  const outcome: "won" | "lost" | "reserve" | "pending" = !resultReady
+    ? "pending"
+    : participant?.reserve_not_met
+      ? "reserve"
+      : order || [1, "H1", "L1"].includes(participant?.rank)
+        ? "won"
+        : "lost";
+  const emdRecord = authoritativeResult?.emd ?? null;
+  const emdHeld = Number(order?.emd_applied_inr ?? emdRecord?.amount ?? 0);
   const sum = {
     h1: Number(order?.winning_amount_inr ?? myBid ?? 0),
     gst: Number(order?.gst_amount_inr ?? 0),
@@ -113,14 +132,32 @@ function ResultPage() {
   const hasBank = ["bank_name", "account_name", "account_number", "ifsc"].every((key) => paymentDetails[key]);
   const hasInstructions = hasBank || !!paymentDetails.upi_id || !!paymentDetails.qr_url;
   const pickup = order?.pickup ?? null;
-  const participation = { emd: authoritativeResult?.emd?.status ?? "not_paid" };
+  const participation = { emd: String(emdRecord?.status ?? "not_paid").toLowerCase() };
   const [ref, setRef] = useState("");
   const [slot, setSlot] = useState("");
+
+  const headingText = !resultReady
+    ? resultStatus === "guest"
+      ? "Sign in required to view your result"
+      : resultStatus === "unauthorized"
+        ? "Your session expired — please sign in again"
+        : resultStatus === "forbidden"
+          ? "Result restricted to auction participants"
+          : resultStatus === "not_found"
+            ? "Auction result not published yet"
+            : resultStatus === "error"
+              ? "Unable to load auction result"
+              : "Loading verified result…"
+    : outcome === "won"
+      ? "You won this auction"
+      : outcome === "reserve"
+        ? "Reserve not met"
+        : "You did not win";
 
   return (
     <div className="min-h-screen bg-background pb-24">
       <SiteHeader />
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
         <Link
           to="/lots/$id"
           params={{ id: lot.id }}
@@ -142,19 +179,32 @@ function ResultPage() {
             )}
             <div>
               <h1 className="font-display text-2xl font-extrabold text-foreground">
-                {!authoritativeResult && !order
-                  ? resultError ? "Auction result unavailable" : "Loading verified result…"
-                  : outcome === "won"
-                  ? "You won this auction"
-                  : outcome === "reserve"
-                    ? "Reserve not met"
-                    : "You did not win"}
+                {headingText}
               </h1>
               <p className="text-sm text-muted-foreground">
                 {lot.id} · {lot.title}
               </p>
             </div>
           </div>
+          {(resultStatus === "guest" || resultStatus === "unauthorized") && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-4 text-sm">
+              <p className="text-muted-foreground">
+                Participant rankings, balance payables, and EMD status are private. Sign in with your bidder or seller account to view authoritative records.
+              </p>
+              <Link
+                to="/auth"
+                search={{ mode: "signin", redirect: `/results/${lot.id}` }}
+                className="rounded-full bg-[color:var(--auction)] px-4 py-2 text-xs font-semibold text-white hover:brightness-110"
+              >
+                Sign in to view result
+              </Link>
+            </div>
+          )}
+          {resultStatus === "forbidden" && (
+            <p className="mt-4 rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+              Only approved bidders who participated in this auction, the auction owner, or authorized administrators can access participant outcomes and financial settlement records.
+            </p>
+          )}
         </div>
 
         {authoritativeResult && (
@@ -195,7 +245,7 @@ function ResultPage() {
           </section>
         )}
 
-        {outcome === "won" || order ? (
+        {(outcome === "won" || Boolean(order)) && resultReady && (
           <>
             <section className="mt-6 card-soft p-6">
               <div className="flex items-center justify-between">
@@ -291,7 +341,7 @@ function ResultPage() {
               {pickup ? (
                 <div className="mt-3 rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-4 text-sm">
                   <div className="flex items-center gap-2 font-semibold text-emerald-800">
-                    <Truck className="h-4 w-4" /> Pickup scheduled · {new Date(pickup.window_start).toLocaleString("en-IN")}
+                    <Truck className="h-4 w-4" /> Pickup scheduled · {formatIstDateTime(Date.parse(pickup.window_start))}
                   </div>
                   <p className="mt-1 text-emerald-800/80">
                     Delivery status: In progress. Show the gate pass at {lot.location}.
@@ -304,7 +354,7 @@ function ResultPage() {
                         `Order: ${order?.code ?? order?.id ?? lot.id}`,
                         `Auction: ${lot.title} (${lot.id})`,
                         `Location: ${lot.location}`,
-                        `Pickup Window: ${new Date(pickup.window_start).toLocaleString("en-IN")}`,
+                        `Pickup Window: ${formatIstDateTime(Date.parse(pickup.window_start))}`,
                         ...(pickup.gate_pass_number ? [`Gate Pass: ${pickup.gate_pass_number}`] : []),
                         ...(pickup.qr_token ? [`Verification Token: ${pickup.qr_token}`] : []),
                         `Payment Status: ${payment ? "Settled" : "Pending"}`,
@@ -352,49 +402,58 @@ function ResultPage() {
               )}
             </section>
           </>
-        ) : (
+        )}
+
+        {resultReady && outcome !== "won" && !order && (
           <section className="mt-6 card-soft p-6">
             <div className="flex items-center gap-2">
               <CircleDollarSign className="h-5 w-5 text-[color:var(--accent-blue)]" />
               <h2 className="font-display text-lg font-bold">EMD refund tracker</h2>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Your EMD of {formatINR(lot.emd)} is released automatically since you did not
-              win.
-            </p>
-            <ol className="mt-4 space-y-3">
-              {(["confirmed", "refund_initiated", "refunded"] as const).map((s, i) => {
-                const order = ["confirmed", "refund_initiated", "refunded"];
-                const at = order.indexOf(participation.emd);
-                const done = at >= i;
-                return (
-                  <li key={s} className="flex items-center gap-3 text-sm">
-                    <span
-                      className={`grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${
-                        done
-                          ? "bg-emerald-600 text-white"
-                          : "border border-border text-muted-foreground"
-                      }`}
-                    >
-                      {i + 1}
-                    </span>
-                    <span className={done ? "font-semibold text-foreground" : "text-muted-foreground"}>
-                      {s === "confirmed" ? "EMD Held" : EMD_LABEL[s]}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-            {authoritativeResult?.emd && (
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full border border-border px-3 py-1.5 font-semibold text-muted-foreground">
-                  Refund status is updated by finance
-                </span>
-              </div>
+            {!emdRecord ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No EMD lock record is associated with this account for {lot.id}.
+              </p>
+            ) : participation.emd === "forfeited" ? (
+              <p className="mt-2 text-sm text-destructive">
+                EMD of {formatINR(Number(emdRecord.amount ?? 0))} has been forfeited ({formatINR(Number(emdRecord.forfeited_amount ?? emdRecord.amount ?? 0))}).
+              </p>
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {participation.emd === "refunded"
+                    ? `Your EMD of ${formatINR(Number(emdRecord.refunded_amount ?? emdRecord.amount ?? 0))} has been released.`
+                    : `Your EMD of ${formatINR(Number(emdRecord.amount ?? 0))} status is currently: ${participation.emd.replaceAll("_", " ")}.`}
+                </p>
+                <ol className="mt-4 space-y-3">
+                  {(["confirmed", "refund_initiated", "refunded"] as const).map((s, i) => {
+                    const normalized = participation.emd === "locked" ? "confirmed" : participation.emd;
+                    const states = ["confirmed", "refund_initiated", "refunded"];
+                    const at = states.indexOf(normalized);
+                    const done = at >= i;
+                    return (
+                      <li key={s} className="flex items-center gap-3 text-sm">
+                        <span
+                          className={`grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${
+                            done
+                              ? "bg-emerald-600 text-white"
+                              : "border border-border text-muted-foreground"
+                          }`}
+                        >
+                          {i + 1}
+                        </span>
+                        <span className={done ? "font-semibold text-foreground" : "text-muted-foreground"}>
+                          {s === "confirmed" ? "EMD Held" : EMD_LABEL[s]}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
             )}
           </section>
         )}
-      </div>
+      </main>
       <SiteFooter />
     </div>
   );

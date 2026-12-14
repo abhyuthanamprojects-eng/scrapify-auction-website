@@ -54,6 +54,15 @@ const resolvePhotoUrl = (value: unknown): string | null => {
   return `${apiOrigin}/${source.replace(/^\//, '')}`;
 };
 
+export function fallbackImageForCategory(category: string): string {
+  const value = category.toLowerCase();
+  if (value.includes('copper') || value.includes('non-ferrous')) return copperImg;
+  if (value.includes('battery')) return batteriesImg;
+  if (value.includes('it asset')) return itImg;
+  if (value.includes('e-waste') || value.includes('pcb')) return pcbImg;
+  return fallbackImg;
+}
+
 const imageFor = (category: string, photos: unknown, imageUrl?: unknown): string => {
   const candidates = [imageUrl, ...(Array.isArray(photos) ? photos : [])];
   for (const candidate of candidates) {
@@ -65,12 +74,7 @@ const imageFor = (category: string, photos: unknown, imageUrl?: unknown): string
     const resolved = resolvePhotoUrl(value);
     if (resolved) return resolved;
   }
-  const value = category.toLowerCase();
-  if (value.includes('copper') || value.includes('non-ferrous')) return copperImg;
-  if (value.includes('battery')) return batteriesImg;
-  if (value.includes('it asset')) return itImg;
-  if (value.includes('e-waste') || value.includes('pcb')) return pcbImg;
-  return fallbackImg;
+  return fallbackImageForCategory(category);
 };
 
 const numeric = (value: unknown): number => Number(value ?? 0) || 0;
@@ -157,6 +161,19 @@ export async function getCategories(): Promise<string[]> {
 
 export function formatINR(value: number): string {
   return `₹${value.toLocaleString('en-IN')}`;
+}
+
+const IST_DATE_TIME = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function formatIstDateTime(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  return IST_DATE_TIME.format(new Date(ms));
 }
 
 export function timeLeft(endsAt: number): { label: string; urgent: boolean } {

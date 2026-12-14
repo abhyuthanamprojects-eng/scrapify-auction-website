@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ShieldCheck,
@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { getLot, formatINR, timeLeft, type Lot } from "@/lib/auction-data";
+import { fallbackImageForCategory, getLot, formatINR, formatIstDateTime, timeLeft, type Lot } from "@/lib/auction-data";
+import { canonicalLink, jsonLdScript, SITE_ORIGIN } from "@/lib/seo";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
 import { VendorStatusBanner } from "@/components/vendor-status-banner";
@@ -50,21 +51,23 @@ export const Route = createFileRoute("/lots/$id")({
   loader: async ({ params }) => {
     const lot = await getLot(params.id);
     let emdStatus: EmdStatus = "not_paid";
-    try {
-      const response = await api.getEmd({ auction: params.id });
-      const rows = Array.isArray(response?.data?.data)
-        ? response.data.data
-        : Array.isArray(response?.data)
-          ? response.data
-          : [];
-      const row = rows.find((item: any) =>
-        [item.auction_id, item.auction_code, item.auction?.id, item.auction?.code]
-          .filter((value) => value != null)
-          .some((value) => String(value) === params.id),
-      );
-      emdStatus = normalizeEmdStatus(row?.status ?? row?.state ?? row?.payment_status);
-    } catch {
-      // Public listing remains available when an unauthenticated visitor cannot read EMD state.
+    if (api.getToken()) {
+      try {
+        const response = await api.getEmd({ auction: params.id });
+        const rows = Array.isArray(response?.data?.data)
+          ? response.data.data
+          : Array.isArray(response?.data)
+            ? response.data
+            : [];
+        const row = rows.find((item: any) =>
+          [item.auction_id, item.auction_code, item.auction?.id, item.auction?.code]
+            .filter((value) => value != null)
+            .some((value) => String(value) === params.id),
+        );
+        emdStatus = normalizeEmdStatus(row?.status ?? row?.state ?? row?.payment_status);
+      } catch {
+        // Public listing remains available when EMD state lookup fails.
+      }
     }
     return { lot, emdStatus };
   },
@@ -88,13 +91,36 @@ export const Route = createFileRoute("/lots/$id")({
         { property: "og:title", content: `${lot.title} — Scrapify Auction` },
         { property: "og:description", content: desc },
       ],
+      links: [canonicalLink(`/lots/${lot.id}`)],
+      scripts: [
+        jsonLdScript({
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Marketplace", item: `${SITE_ORIGIN}/` },
+                { "@type": "ListItem", position: 2, name: lot.title, item: `${SITE_ORIGIN}/lots/${lot.id}` },
+              ],
+            },
+            {
+              "@type": "Product",
+              name: lot.title,
+              sku: lot.id,
+              category: lot.category,
+              description: lot.description || desc,
+              seller: lot.seller ? { "@type": "Organization", name: lot.seller } : undefined,
+            },
+          ],
+        }),
+      ],
     };
   },
   component: LotDetail,
   notFoundComponent: () => (
     <div className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="mx-auto max-w-2xl px-4 py-24 text-center">
+      <main id="main-content" className="mx-auto max-w-2xl px-4 py-24 text-center">
         <h1 className="font-display text-3xl font-bold">Lot not found</h1>
         <p className="mt-2 text-muted-foreground">This auction may have ended or been withdrawn.</p>
         <Link
@@ -103,18 +129,18 @@ export const Route = createFileRoute("/lots/$id")({
         >
           <ArrowLeft className="h-4 w-4" /> Back to marketplace
         </Link>
-      </div>
+      </main>
       <SiteFooter />
     </div>
   ),
   errorComponent: ({ error, reset }) => (
     <div className="flex min-h-screen flex-col bg-background">
-      <div className="flex-1 p-12 text-center">
+      <main id="main-content" className="flex-1 p-12 text-center">
         <p className="text-destructive">{error instanceof Error ? error.message : String(error)}</p>
         <button onClick={reset} className="mt-4 underline">
           Retry
         </button>
-      </div>
+      </main>
       <SiteFooter />
     </div>
   ),
@@ -127,8 +153,20 @@ function LotDetail() {
   };
   const { primaryRole, user } = useAuth();
   useTick(1000);
-  const t = timeLeft(lot.endsAt);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  const t = hydrated ? timeLeft(lot.endsAt) : { label: "—", urgent: false };
   const [amount, setAmount] = useState(lot.currentBid + lot.increment);
+  const fallbackImg = fallbackImageForCategory(lot.category);
+  const [heroSrc, setHeroSrc] = useState(lot.image);
+  const heroImgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    setHeroSrc(lot.image);
+    const el = heroImgRef.current;
+    if (el && el.complete && el.naturalWidth === 0 && lot.image !== fallbackImg) {
+      setHeroSrc(fallbackImg);
+    }
+  }, [lot.image, fallbackImg]);
   const isReverse = lot.auctionType === "reverse";
   const { state } = useRegistration();
   const approved = user?.vendor?.status === "approved";
@@ -169,19 +207,14 @@ function LotDetail() {
       setWatchBusy(false);
     }
   };
-  const fmt = (ms: number) =>
-    new Date(ms).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const fmt = (ms: number) => formatIstDateTime(ms);
 
   return (
     <div className="min-h-screen bg-background pb-32">
       <SiteHeader />
       <VendorStatusBanner />
 
+      <main id="main-content">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <Link
           to="/"
@@ -197,8 +230,14 @@ function LotDetail() {
           <div className="card-soft overflow-hidden">
             <div className="relative aspect-[4/3] bg-muted">
               <img
-                src={lot.image}
+                ref={heroImgRef}
+                src={heroSrc}
                 alt={lot.title}
+                fetchPriority="high"
+                decoding="async"
+                onError={() => {
+                  if (heroSrc !== fallbackImg) setHeroSrc(fallbackImg);
+                }}
                 className="h-full w-full object-cover"
                 width={1024}
                 height={768}
@@ -390,11 +429,16 @@ function LotDetail() {
             </div>
 
             <div className="p-6">
-              <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Your bid amount
+              <label
+                htmlFor="lot-bid-amount"
+                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Your bid amount (INR)
               </label>
               <div className="mt-2 flex items-stretch overflow-hidden rounded-xl border border-border">
                 <button
+                  type="button"
+                  aria-label="Decrease bid amount"
                   onClick={() =>
                     setAmount((a: number) => Math.max(lot.increment, a - lot.increment))
                   }
@@ -403,12 +447,15 @@ function LotDetail() {
                   −
                 </button>
                 <input
+                  id="lot-bid-amount"
                   type="number"
                   value={amount}
                   onChange={(e) => setAmount(Number(e.target.value))}
                   className="w-full bg-transparent text-center font-display text-xl font-bold focus:outline-none"
                 />
                 <button
+                  type="button"
+                  aria-label="Increase bid amount"
                   onClick={() => setAmount((a: number) => a + lot.increment)}
                   className="px-4 text-lg font-bold text-muted-foreground hover:bg-muted"
                 >
@@ -534,7 +581,19 @@ function LotDetail() {
                   <Heart className={`h-4 w-4 ${watching ? "fill-current" : ""}`} />
                   {watchBusy ? "Updating…" : watching ? "Watching" : "Watch"}
                 </button>
-                <button className="inline-flex items-center justify-center gap-2 rounded-full border border-border py-2 text-sm text-muted-foreground hover:text-foreground">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== "undefined") {
+                      if (navigator.share) {
+                        void navigator.share({ title: lot.title, url: window.location.href }).catch(() => {});
+                      } else {
+                        void navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                      }
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border py-2 text-sm text-muted-foreground hover:text-foreground"
+                >
                   <Share2 className="h-4 w-4" /> Share
                 </button>
               </div>
@@ -562,6 +621,7 @@ function LotDetail() {
           )}
         </aside>
       </div>
+      </main>
       <SiteFooter />
     </div>
   );

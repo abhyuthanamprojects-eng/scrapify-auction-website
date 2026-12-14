@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage, type LegalSection } from "@/components/legal-page";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/privacy")({
           "How Scrapify Auctions collects, uses, stores and protects business and personal data across our website and mobile applications.",
       },
     ],
+    links: [canonicalLink("/privacy")],
   }),
   component: PrivacyPage,
 });
