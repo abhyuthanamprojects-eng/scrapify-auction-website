@@ -71,7 +71,11 @@ function OrdersContent() {
           value={cr(vendorOrders.reduce((s, o) => s + o.totalValue, 0))}
           hint="Signed awards"
         />
-        <Kpi label="Gate Passes Ready" value="2 Valid" delta="QR Ready" hint="Plot 48 Plant Yard" />
+        <Kpi
+          label="Gate Passes Ready"
+          value={String(vendorOrders.reduce((sum, o) => sum + o.gatePasses.length, 0))}
+          hint="Issued for scheduled pickups"
+        />
       </div>
 
       <Card

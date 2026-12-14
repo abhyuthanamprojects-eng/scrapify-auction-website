@@ -63,11 +63,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     }
     let active = true;
     Promise.all([
-      api.getAuctions({ search: query, per_page: "5" }),
+      api.getAuctions({ search: query, per_page: "5", mine: "true" }),
       api.getOrders({ search: query, per_page: "5" }),
-      api.getVendors({ search: query, per_page: "5" }),
     ])
-      .then(([events, orders, vendors]) => {
+      .then(([events, orders]) => {
         if (!active) return;
         const rows = (response: any) => (Array.isArray(response?.data) ? response.data : []);
         setSearchResults(
@@ -83,12 +82,6 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               id: String(o.code ?? o.id),
               title: String(o.title ?? o.order_number ?? o.code),
               link: "/console/orders",
-            })),
-            ...rows(vendors).map((v: any) => ({
-              type: "Vendor",
-              id: String(v.code ?? v.id),
-              title: String(v.company_name ?? v.name ?? v.code),
-              link: "/console/vendors",
             })),
           ].slice(0, 6),
         );

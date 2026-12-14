@@ -81,13 +81,15 @@ function ResultPage() {
     void api.getAuctionResult(lot.id).then((response) => {
       if (active) setAuthoritativeResult(response.data ?? response);
     }).catch(() => { if (active) setResultError(true); });
-    void api.getOrders().then((ordersResponse) => {
-      if (!active) return;
-      const rows = Array.isArray(ordersResponse?.data) ? ordersResponse.data : [];
-      const matching = rows.filter((row: any) => String(row.auction_id) === lot.id);
-      setAuctionOrders(matching);
-      setOrder(matching[0] ?? null);
-    }).catch(() => { if (active) setResultError(true); });
+    if (api.getToken()) {
+      void api.getOrders().then((ordersResponse) => {
+        if (!active) return;
+        const rows = Array.isArray(ordersResponse?.data) ? ordersResponse.data : [];
+        const matching = rows.filter((row: any) => String(row.auction_id) === lot.id);
+        setAuctionOrders(matching);
+        setOrder(matching[0] ?? null);
+      }).catch(() => {});
+    }
     return () => { active = false; };
   }, [lot.id]);
 
