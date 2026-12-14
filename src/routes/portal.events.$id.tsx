@@ -143,9 +143,10 @@ function BidderRoom() {
   const { event, ownParticipantId, ownBids, hasOwnEmd, rfxPackage } = Route.useLoaderData();
   useTick(1000);
 
-  const me = event.participants.find((participant) => String(participant.id) === String(ownParticipantId)) ?? {
-    qualification: "qualified",
-  };
+  const me: Record<string, any> =
+    event.participants.find((participant) => String(participant.id) === String(ownParticipantId)) ?? {
+      qualification: "qualified",
+    };
   const [terms, setTerms] = useState(Boolean((event as any).myTermsAccepted ?? me?.termsAccepted));
   const [emd, setEmd] = useState(
     !event.emdRequired ||
@@ -188,7 +189,7 @@ function BidderRoom() {
   const myBest = log.find((l) => typeof l.amount === "number");
   const rank = useMemo(() => {
     if (!myBest?.amount) return null;
-    const all = [...event.bids.map((b) => b.amount), myBest.amount];
+    const all: number[] = [...event.bids.map((b) => Number(b.amount)), Number(myBest.amount)];
     all.sort((a, b) => (event.direction === "forward" ? b - a : a - b));
     return all.indexOf(myBest.amount) + 1;
   }, [myBest, event]);
@@ -388,7 +389,7 @@ function FormatPanel({
   onSubmit: (s: Submission) => void;
   myBest?: number;
 }) {
-  switch (event.format) {
+  switch (event.format as string) {
     case "sealed":
       return <SealedPanel event={event} disabled={disabled} onSubmit={onSubmit} />;
     case "dutch":

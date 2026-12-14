@@ -229,7 +229,7 @@ function VendorsPage() {
               <div>
                 <span className="font-bold text-foreground">Verified Operating Categories:</span>
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {selectedVendor.categories.map((c) => (
+                  {selectedVendor.categories.map((c: string) => (
                     <span key={c} className="rounded bg-muted px-2.5 py-1 text-xs font-semibold">
                       {c}
                     </span>

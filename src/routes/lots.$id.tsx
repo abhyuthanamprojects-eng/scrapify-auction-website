@@ -110,7 +110,7 @@ export const Route = createFileRoute("/lots/$id")({
   errorComponent: ({ error, reset }) => (
     <div className="flex min-h-screen flex-col bg-background">
       <div className="flex-1 p-12 text-center">
-        <p className="text-destructive">{error.message}</p>
+        <p className="text-destructive">{error instanceof Error ? error.message : String(error)}</p>
         <button onClick={reset} className="mt-4 underline">
           Retry
         </button>

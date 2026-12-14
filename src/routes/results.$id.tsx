@@ -200,7 +200,11 @@ function ResultPage() {
             <section className="mt-6 card-soft p-6">
               <div className="flex items-center justify-between">
                   <h2 className="font-display text-lg font-bold">Payable summary</h2>
-                <button className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-[color:var(--auction)]">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-[color:var(--auction)] print:hidden"
+                >
                   <Download className="h-3.5 w-3.5" /> Award letter (PDF)
                 </button>
               </div>
@@ -292,7 +296,31 @@ function ResultPage() {
                   <p className="mt-1 text-emerald-800/80">
                     Delivery status: In progress. Show the gate pass at {lot.location}.
                   </p>
-                  <button className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-600/40 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lines = [
+                        `SCRAPIFY AUCTION - PICKUP & GATE PASS SUMMARY`,
+                        `Order: ${order?.code ?? order?.id ?? lot.id}`,
+                        `Auction: ${lot.title} (${lot.id})`,
+                        `Location: ${lot.location}`,
+                        `Pickup Window: ${new Date(pickup.window_start).toLocaleString("en-IN")}`,
+                        ...(pickup.gate_pass_number ? [`Gate Pass: ${pickup.gate_pass_number}`] : []),
+                        ...(pickup.qr_token ? [`Verification Token: ${pickup.qr_token}`] : []),
+                        `Payment Status: ${payment ? "Settled" : "Pending"}`,
+                      ];
+                      const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `gate-pass-${String(order?.code ?? order?.id ?? lot.id)}.txt`;
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-600/40 px-3 py-1.5 text-xs font-semibold text-emerald-800 print:hidden"
+                  >
                     <FileText className="h-3.5 w-3.5" /> Download gate pass
                   </button>
                 </div>

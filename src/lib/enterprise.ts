@@ -37,20 +37,88 @@ export const CATEGORIES: readonly string[] = [];
 export type Category = string;
 export const CATEGORY_ATTRIBUTES: Record<string, string[]> = {};
 
-export type LineItem = any;
-export type Participant = any;
-export type BidRow = any;
-export type ApprovalStep = any;
-export type Clarification = any;
-export type InspectionSlot = any;
-export type RFxQuestion = any;
-export type RFxResponse = any;
-export type LandedCostBreakdown = any;
-export type AuctionEvent = any;
-export type Order = any;
-export type Vendor = any;
-export type OrgUser = any;
-export type Dispute = any;
+export type LineItem = {
+  no: number;
+  description: string;
+  quantity: number;
+  unit: string;
+  startPrice: number;
+  attributes: Record<string, unknown>;
+  [key: string]: any;
+};
+export type Participant = {
+  id: string;
+  vendorId: string;
+  name: string;
+  company: string;
+  status: string;
+  [key: string]: any;
+};
+export type BidRow = {
+  id: string;
+  amount: number;
+  rank: number;
+  at: number;
+  [key: string]: any;
+};
+export type ApprovalStep = {
+  id: string;
+  role: string;
+  status: string;
+  [key: string]: any;
+};
+export type Clarification = Record<string, any>;
+export type InspectionSlot = Record<string, any>;
+export type RFxQuestion = Record<string, any>;
+export type RFxResponse = Record<string, any>;
+export type LandedCostBreakdown = Record<string, any>;
+export type AuctionEvent = {
+  id: string;
+  title: string;
+  category: string;
+  direction: "forward" | "reverse";
+  format: EventFormat;
+  state: string;
+  owner: string;
+  businessUnit: string;
+  currency: string;
+  value: number;
+  baseline: number;
+  startAt: number;
+  endAt: number;
+  autoExtendMins: number;
+  incrementValue: number;
+  lots: LineItem[];
+  participants: Participant[];
+  bids: BidRow[];
+  approvals: ApprovalStep[];
+  terms: string[];
+  audit: Array<Record<string, any>>;
+  rfxQuestions?: RFxQuestion[];
+  rfxResponses?: RFxResponse[];
+  clarifications?: Clarification[];
+  inspectionSlots?: InspectionSlot[];
+  [key: string]: any;
+};
+export type Order = {
+  id: string;
+  milestones: Array<Record<string, any>>;
+  weighbridgeSlips?: Array<Record<string, any>>;
+  [key: string]: any;
+};
+export type Vendor = {
+  id: string;
+  name: string;
+  [key: string]: any;
+};
+export type OrgUser = {
+  id?: string | number;
+  [key: string]: any;
+};
+export type Dispute = {
+  id: string;
+  [key: string]: any;
+};
 
 /** Reasons an event needs an approval decision, derived from its live data. */
 export const approvalTriggers = (event: AuctionEvent): string[] => {

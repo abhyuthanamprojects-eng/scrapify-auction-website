@@ -20,6 +20,7 @@ type Notice = {
   is_read?: boolean;
   link?: string;
   action_url?: string;
+  data?: { deep_link?: string };
 };
 
 function NotificationsPage() {

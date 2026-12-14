@@ -186,7 +186,7 @@ function Overview({ event }: { event: AuctionEvent }) {
         <div>
           <Card title="Publish Governance Checklist" desc="Mandatory pre-bid validation checks">
             <div className="space-y-2.5">
-              {checks.map((c, i) => (
+              {checks.map((c: any, i: number) => (
                 <div key={i} className="flex items-center justify-between text-xs p-2 rounded-lg bg-muted/30">
                   <span className="text-foreground font-medium">{c.label}</span>
                   {c.ok ? (
@@ -220,9 +220,9 @@ function Lots({ event }: { event: AuctionEvent }) {
             <td className="py-3 font-mono font-bold text-foreground">{inr(l.startPrice)}</td>
             <td className="py-3">
               <div className="flex flex-wrap gap-1">
-                {Object.entries(l.attributes).map(([k, v]) => (
+                {Object.entries(l.attributes ?? {}).map(([k, v]) => (
                   <span key={k} className="rounded bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                    {k}: <strong className="text-foreground">{v}</strong>
+                    {k}: <strong className="text-foreground">{String(v)}</strong>
                   </span>
                 ))}
               </div>
@@ -286,7 +286,7 @@ function RFxBuilder({ event }: { event: AuctionEvent }) {
     <div className="space-y-6">
       <Card title="Technical RFx Questionnaire & Weighting" desc="Technical pre-qualification questions scored by evaluation committee">
         <div className="space-y-3">
-          {questions.map((q) => (
+          {questions.map((q: any) => (
             <div key={q.id} className="flex items-center justify-between rounded-xl border border-border p-4 bg-muted/20">
               <div>
                 <span className="rounded bg-[color:var(--navy)]/10 px-2 py-0.5 text-[10px] font-bold text-[color:var(--navy)] mr-2">
@@ -308,7 +308,7 @@ function RFxBuilder({ event }: { event: AuctionEvent }) {
       {event.rfxResponses && (
         <Card title="Committee Technical Scoring Matrix" desc="Evaluator responses and qualification outcomes">
           <Table head={["Participant", "Technical Score", "Outcome", "Evaluator Note"]}>
-            {event.rfxResponses.map((res) => (
+            {event.rfxResponses.map((res: any) => (
               <tr key={res.participantId}>
                 <td className="py-3 font-bold text-foreground">{res.participantName}</td>
                 <td className="py-3 font-mono font-bold text-base text-[color:var(--navy)]">{res.totalScore} / 100</td>
@@ -335,7 +335,7 @@ function Clarifications({ event }: { event: AuctionEvent }) {
     <div className="space-y-6">
       <Card title="Pre-Bid Clarifications & Official Addenda" desc="All price-impacting clarifications are published as public addenda">
         <div className="space-y-4">
-          {clarifications.map((c) => (
+          {clarifications.map((c: any) => (
             <div key={c.id} className="rounded-xl border border-border p-4 bg-muted/20">
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="font-bold text-[color:var(--navy)]">{c.category} • Asked by {c.askedBy}</span>
@@ -366,7 +366,7 @@ function Inspection({ event }: { event: AuctionEvent }) {
       <Card title="Physical Site Inspection Schedule & Visitor Pass Logs" desc="Plant yard visit windows and security gate passes">
         {slots.length > 0 ? (
           <div className="space-y-4">
-            {slots.map((s) => (
+            {slots.map((s: any) => (
               <div key={s.id} className="rounded-xl border border-border p-4 bg-card">
                 <div className="flex items-center justify-between pb-2 border-b border-border">
                   <div>
@@ -379,7 +379,7 @@ function Inspection({ event }: { event: AuctionEvent }) {
                 </div>
 
                 <div className="mt-3 space-y-2">
-                  {s.visitors.map((v, idx) => (
+                  {s.visitors.map((v: any, idx: number) => (
                     <div key={idx} className="flex items-center justify-between text-xs bg-muted/40 p-2.5 rounded-lg">
                       <div>
                         <strong className="text-foreground">{v.participant}</strong> — Visitor: {v.visitorName} (Vehicle: {v.vehicleNo})

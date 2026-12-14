@@ -58,8 +58,8 @@ function AuditPage() {
           : "System",
   }));
 
-  const entries = rawEntries
-    .filter((a) => {
+  const entries = (rawEntries as Array<Record<string, any>>)
+    .filter((a: Record<string, any>) => {
       const matchesType =
         filterType === "all" || a.category.toLowerCase() === filterType.toLowerCase();
       const matchesSearch =
@@ -67,7 +67,7 @@ function AuditPage() {
         `${a.action} ${a.actor} ${a.eventId} ${a.title}`.toLowerCase().includes(q.toLowerCase());
       return matchesType && matchesSearch;
     })
-    .sort((a, b) => b.at - a.at);
+    .sort((a: Record<string, any>, b: Record<string, any>) => b.at - a.at);
 
   return (
     <>
@@ -118,7 +118,7 @@ function AuditPage() {
         desc="Hash-chained blocks synced across redundant secure nodes"
       >
         <ol className="space-y-4">
-          {entries.map((a, i) => (
+          {entries.map((a: Record<string, any>, i: number) => (
             <li
               key={i}
               className="flex items-start justify-between rounded-xl border border-border bg-card p-3.5 hover:bg-muted/20 transition-colors"

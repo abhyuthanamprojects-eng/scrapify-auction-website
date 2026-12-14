@@ -108,11 +108,7 @@ class ScrapifyApiClient {
           }
         }
         if (!res.ok) {
-          if (res.status === 401) {
-            this.setToken(null);
-            if (typeof window !== "undefined")
-              window.dispatchEvent(new CustomEvent("scrapify:auth"));
-          }
+          this.handleUnauthorized(res.status);
           const error = new Error(
             json.message || json.error?.message || `API Error: ${res.status}`,
           ) as Error & {
@@ -290,9 +286,21 @@ class ScrapifyApiClient {
       headers,
       body: formData,
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || "Document upload failed");
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      this.handleUnauthorized(res.status);
+      throw new Error(json.message || "Document upload failed");
+    }
     return json;
+  }
+
+  private handleUnauthorized(status: number) {
+    if (status === 401) {
+      this.setToken(null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("scrapify:auth"));
+      }
+    }
   }
 
   async getVendorDocuments(vendorCode: string) {
@@ -424,8 +432,11 @@ class ScrapifyApiClient {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     const response = await fetch(`${API_BASE_URL}/vendors/${vendorCode}/registration-payment/manual`, { method: "POST", headers, body: formData });
-    const json = await response.json();
-    if (!response.ok) throw new Error(json.message || "Payment proof upload failed.");
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      this.handleUnauthorized(response.status);
+      throw new Error(json.message || "Payment proof upload failed.");
+    }
     return json;
   }
 
@@ -799,7 +810,10 @@ class ScrapifyApiClient {
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     const response = await fetch(`${API_BASE_URL}/payments/manual`, { method: "POST", headers, body: form });
     const json = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(json.message || "Could not submit payment proof");
+    if (!response.ok) {
+      this.handleUnauthorized(response.status);
+      throw new Error(json.message || "Could not submit payment proof");
+    }
     return json;
   }
 
