@@ -25,12 +25,20 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-[color:var(--navy)] text-white">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6">
-        <Link to="/" className="flex items-center gap-2 font-display text-lg font-bold">
-          <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-lg bg-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-1.5 focus:text-sm focus:font-semibold focus:text-[color:var(--navy)]"
+      >
+        Skip to main content
+      </a>
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-6 sm:px-6">
+        <Link to="/" className="flex min-w-0 items-center gap-2 font-display text-base font-bold sm:text-lg">
+          <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-white sm:h-9 sm:w-9">
             <img src="/logo.svg" alt="Scrapify Auctions" className="h-full w-full object-contain" />
           </span>
-          Scrapify<span className="text-[color:var(--gold-soft)]">Auctions</span>
+          <span className="truncate">
+            Scrapify<span className="text-[color:var(--gold-soft)]">Auctions</span>
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">
@@ -45,10 +53,11 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <div className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white/70 lg:flex">
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4" aria-hidden="true" />
             <input
+              aria-label="Search lots, categories, sellers"
               placeholder="Search lots, categories, sellers"
               className="w-56 bg-transparent placeholder:text-white/50 focus:outline-none"
             />
@@ -91,9 +100,9 @@ export function SiteHeader() {
               </Link>
               <Link
                 to="/register"
-                className="rounded-full bg-[color:var(--auction)] px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_20px_-10px_rgba(249,115,22,0.9)] transition-colors hover:brightness-110"
+                className="whitespace-nowrap rounded-full bg-[color:var(--auction)] px-3 py-1.5 text-xs font-semibold text-white shadow-[0_6px_20px_-10px_rgba(196,71,9,0.9)] transition-colors hover:brightness-110 sm:px-4 sm:py-2 sm:text-sm"
               >
-                Register to bid
+                Register<span className="hidden min-[390px]:inline"> to bid</span>
               </Link>
             </>
           )}

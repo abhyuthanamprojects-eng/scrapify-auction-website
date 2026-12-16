@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { ShieldCheck } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 import {
   FORMAT_LABEL,
   STATE_LABEL,
@@ -13,6 +15,8 @@ import { Card, PageHead, StateBadge, Table, Pill } from "@/components/console/sh
 import { useTick } from "@/hooks/use-tick";
 
 export const Route = createFileRoute("/console/events/")({
+  staleTime: 0,
+  gcTime: 0,
   loader: () => loadEvents({ mine: "true" }),
   head: () => ({
     meta: [
@@ -45,6 +49,8 @@ const GROUPS: { key: "all" | EventState; label: string }[] = [
 
 function EventsList() {
   useTick(1000);
+  const { user } = useAuth();
+  const sellerApproved = !user?.vendor || user.vendor.status === "approved";
   const events = Route.useLoaderData();
   const now = Date.now();
   const [group, setGroup] = useState<"all" | EventState>("all");
@@ -65,12 +71,22 @@ function EventsList() {
         title="Sourcing events"
         subtitle="Forward and reverse auctions, sealed bids, RFQ/RFI/RFP, Dutch and Japanese clock events, BAFO rounds and negotiations."
         actions={
-          <Link
-            to="/console/events/new"
-            className="rounded-full bg-[color:var(--auction)] px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
-          >
-            Create event
-          </Link>
+          sellerApproved ? (
+            <Link
+              to="/console/events/new"
+              className="rounded-full bg-[color:var(--auction)] px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
+            >
+              Create event
+            </Link>
+          ) : (
+            <span
+              title="Auction creation unlocks after profile approval"
+              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Approval required
+            </span>
+          )
         }
       />
 

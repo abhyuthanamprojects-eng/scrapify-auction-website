@@ -53,7 +53,7 @@ export function LegalPage({
             {title}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/70">{intro}</p>
-          <p className="mt-4 text-xs uppercase tracking-widest text-white/50">
+          <p className="mt-4 text-xs uppercase tracking-widest text-white/75">
             Last updated {updated}
           </p>
         </div>

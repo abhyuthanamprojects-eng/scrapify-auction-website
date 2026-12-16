@@ -7,6 +7,10 @@ type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
 
+type ExecutionContextLike = {
+  waitUntil?: (promise: Promise<unknown>) => void;
+};
+
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
@@ -16,6 +20,70 @@ async function getServerEntry(): Promise<ServerEntry> {
     );
   }
   return serverEntryPromise;
+}
+
+const PUBLIC_CACHEABLE_EXACT = new Set([
+  "/",
+  "/terms",
+  "/privacy",
+  "/refund",
+  "/help",
+  "/account-deletion",
+  "/sitemap.xml",
+]);
+
+function isPublicCacheablePath(pathname: string): boolean {
+  return PUBLIC_CACHEABLE_EXACT.has(pathname) || pathname.startsWith("/lots/");
+}
+
+function hasSessionCredentials(request: Request): boolean {
+  if (request.headers.has("authorization")) return true;
+  const cookie = request.headers.get("cookie") ?? "";
+  return /(?:scrapify|supabase|sb-|auth|session)/i.test(cookie);
+}
+
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://apis.google.com https://checkout.razorpay.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https://api.scrapifyauctions.com https://*.scrapifyauctions.com https://lh3.googleusercontent.com",
+  "connect-src 'self' https://api.scrapifyauctions.com wss://api.scrapifyauctions.com https://*.supabase.co https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://*.firebaseapp.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
+function applySecurityHeaders(headers: Headers): void {
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Strict-Transport-Security", "max-age=31536000");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set(
+    "Content-Security-Policy",
+    "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests;",
+  );
+  headers.set("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY);
+}
+
+function finalizeResponse(response: Response, cacheable: boolean, cacheStatus?: string): Response {
+  const headers = new Headers(response.headers);
+  applySecurityHeaders(headers);
+  if (cacheable && response.status >= 200 && response.status < 300) {
+    if (!headers.has("Cache-Control")) {
+      headers.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
+    }
+    if (cacheStatus) headers.set("X-Edge-Cache", cacheStatus);
+  } else if (!headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "private, no-store");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 // h3 swallows in-handler throws into a normal 500 Response with body
@@ -44,18 +112,141 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function buildSitemapXml(): Promise<string> {
+  const origin = "https://scrapifyauctions.com";
+  const staticPaths = ["/", "/terms", "/privacy", "/refund", "/help", "/account-deletion"];
+  const urls = staticPaths.map((p) => ({
+    loc: `${origin}${p}`,
+    changefreq: p === "/" ? "hourly" : "monthly",
+    priority: p === "/" ? "1.0" : "0.5",
+  }));
+
+  try {
+    const apiBase = (
+      (typeof process !== "undefined" && process.env?.VITE_API_URL) ||
+      "https://api.scrapifyauctions.com/api/v1"
+    ).replace(/\/$/, "");
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+    const res = await fetch(`${apiBase}/auctions?per_page=100`, {
+      headers: { Accept: "application/json" },
+      signal: ctrl?.signal,
+    }).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { data?: Array<{ code?: string; id?: string | number }> };
+      const rows = Array.isArray(json?.data) ? json.data : [];
+      for (const row of rows) {
+        const code = String(row.code ?? row.id ?? "").trim();
+        if (!code || /^QA-/i.test(code)) continue;
+        urls.push({
+          loc: `${origin}/lots/${encodeURIComponent(code)}`,
+          changefreq: "hourly",
+          priority: "0.8",
+        });
+      }
+    }
+  } catch {
+    // Serve valid static sitemap entries even if upstream API times out.
+  }
+
+  const body = urls
+    .map(
+      (u) =>
+        `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const url = new URL(request.url);
+    const forwardedProto = request.headers.get("x-forwarded-proto");
+    const isLocalHost =
+      url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname.endsWith(".localhost");
+
+    if (!isLocalHost && (url.protocol === "http:" || forwardedProto === "http")) {
+      url.protocol = "https:";
+      const headers = new Headers({ Location: url.toString() });
+      applySecurityHeaders(headers);
+      return new Response(null, { status: 301, headers });
+    }
+
+    const canUseEdgeCache =
+      (request.method === "GET" || request.method === "HEAD") &&
+      isPublicCacheablePath(url.pathname) &&
+      !hasSessionCredentials(request);
+
+    const edgeCache =
+      typeof caches !== "undefined" && "default" in caches
+        ? (caches as unknown as { default: Cache }).default
+        : null;
+    const cacheKey = canUseEdgeCache && edgeCache ? new Request(url.toString(), { method: "GET" }) : null;
+
+    if (cacheKey && edgeCache) {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        return finalizeResponse(cached, true, "HIT");
+      }
+    }
+
+    if (url.pathname === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
+      const xml = await buildSitemapXml();
+      const xmlResponse = finalizeResponse(
+        new Response(request.method === "HEAD" ? null : xml, {
+          status: 200,
+          headers: {
+            "content-type": "application/xml; charset=utf-8",
+            "cache-control": "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
+          },
+        }),
+        true,
+        "MISS",
+      );
+      if (cacheKey && edgeCache) {
+        const execCtx = ctx as ExecutionContextLike | undefined;
+        const putPromise = edgeCache.put(cacheKey, xmlResponse.clone());
+        if (typeof execCtx?.waitUntil === "function") execCtx.waitUntil(putPromise);
+      }
+      return xmlResponse;
+    }
+
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const rawResponse = await handler.fetch(request, env, ctx);
+      const normalized = await normalizeCatastrophicSsrResponse(rawResponse);
+      const response = finalizeResponse(normalized, canUseEdgeCache, canUseEdgeCache ? "MISS" : undefined);
+
+      if (cacheKey && edgeCache && response.status === 200) {
+        const execCtx = ctx as ExecutionContextLike | undefined;
+        const putPromise = edgeCache.put(cacheKey, response.clone());
+        if (typeof execCtx?.waitUntil === "function") {
+          execCtx.waitUntil(putPromise);
+        }
+      }
+
+      return response;
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return finalizeResponse(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        false,
+      );
     }
   },
 };

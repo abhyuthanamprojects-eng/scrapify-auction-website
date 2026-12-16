@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clock, Users, MapPin, ArrowDownLeft, Heart, FileText, CalendarClock } from "lucide-react";
 import type { Lot } from "@/lib/auction-data";
-import { formatINR, timeLeft } from "@/lib/auction-data";
+import { fallbackImageForCategory, formatINR, formatIstDateTime, timeLeft } from "@/lib/auction-data";
 import { api, getAnonymousKey } from "@/lib/api-client";
 import { toggleInterested } from "@/lib/registration-store";
 import { useTick } from "@/hooks/use-tick";
@@ -22,13 +22,16 @@ export function LotCard({ lot, onDetails }: { lot: Lot; onDetails?: (lot: Lot) =
   const isInterested = interestedIds.includes(lot.id);
 
   const startsAt = lot.startsAt;
-  const fmt = (ms: number) =>
-    new Date(ms).toLocaleString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const fallbackImg = fallbackImageForCategory(lot.category);
+  const [imgSrc, setImgSrc] = useState(lot.image);
+  const imgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    setImgSrc(lot.image);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0 && lot.image !== fallbackImg) {
+      setImgSrc(fallbackImg);
+    }
+  }, [lot.image, fallbackImg]);
 
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -44,9 +47,14 @@ export function LotCard({ lot, onDetails }: { lot: Lot; onDetails?: (lot: Lot) =
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
         <img
-          src={lot.image}
+          ref={imgRef}
+          src={imgSrc}
           alt={lot.title}
           loading="lazy"
+          decoding="async"
+          onError={() => {
+            if (imgSrc !== fallbackImg) setImgSrc(fallbackImg);
+          }}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute left-3 top-3 flex items-center gap-2">
@@ -82,11 +90,11 @@ export function LotCard({ lot, onDetails }: { lot: Lot; onDetails?: (lot: Lot) =
         <div className="mt-2 flex flex-col gap-0.5 text-[11px] text-muted-foreground">
           <div className="flex items-center gap-1">
             <CalendarClock className="h-3 w-3" />
-            <span>Start: <span className="text-foreground/80">{fmt(startsAt)}</span></span>
+            <span>Start: <span className="text-foreground/80">{formatIstDateTime(startsAt)}</span></span>
           </div>
           <div className="flex items-center gap-1">
             <CalendarClock className="h-3 w-3" />
-            <span>End: <span className="text-foreground/80">{fmt(lot.endsAt)}</span></span>
+            <span>End: <span className="text-foreground/80">{formatIstDateTime(lot.endsAt)}</span></span>
           </div>
         </div>
 

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage, type LegalSection } from "@/components/legal-page";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/refund")({
   head: () => ({
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/refund")({
           "How EMD refunds, auction cancellations, forfeiture and payment reversals work on Scrapify Auctions, including timelines and how to raise a request.",
       },
     ],
+    links: [canonicalLink("/refund")],
   }),
   component: RefundPage,
 });

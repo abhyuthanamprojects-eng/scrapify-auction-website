@@ -23,6 +23,7 @@ import type { RegistrationState, WizardStep } from "@/lib/registration-store";
 import { clearRegistration, MATERIALS } from "@/lib/registration-store";
 import { api } from "@/lib/api-client";
 import { redirectIfAuthenticated } from "@/lib/route-guards";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/register")({
   beforeLoad: () => redirectIfAuthenticated(),
@@ -40,6 +41,7 @@ export const Route = createFileRoute("/register")({
         content: "Corporate onboarding and KYB verification for Scrapify multi-category auctions.",
       },
     ],
+    links: [canonicalLink("/register")],
   }),
   component: RegisterWizard,
 });
@@ -170,7 +172,7 @@ function RegisterWizard() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="mb-8 rounded-xl border border-border bg-card p-5">
           <p className="text-sm font-semibold text-foreground">
             How would you like to use Scrapify?
@@ -293,7 +295,7 @@ function RegisterWizard() {
             {!hydrated && <Step1 state={state} update={update} />}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

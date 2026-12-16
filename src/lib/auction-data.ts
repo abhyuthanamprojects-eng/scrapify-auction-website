@@ -54,6 +54,15 @@ const resolvePhotoUrl = (value: unknown): string | null => {
   return `${apiOrigin}/${source.replace(/^\//, '')}`;
 };
 
+export function fallbackImageForCategory(category: string): string {
+  const value = category.toLowerCase();
+  if (value.includes('copper') || value.includes('non-ferrous')) return copperImg;
+  if (value.includes('battery')) return batteriesImg;
+  if (value.includes('it asset')) return itImg;
+  if (value.includes('e-waste') || value.includes('pcb')) return pcbImg;
+  return fallbackImg;
+}
+
 const imageFor = (category: string, photos: unknown, imageUrl?: unknown): string => {
   const candidates = [imageUrl, ...(Array.isArray(photos) ? photos : [])];
   for (const candidate of candidates) {
@@ -65,12 +74,7 @@ const imageFor = (category: string, photos: unknown, imageUrl?: unknown): string
     const resolved = resolvePhotoUrl(value);
     if (resolved) return resolved;
   }
-  const value = category.toLowerCase();
-  if (value.includes('copper') || value.includes('non-ferrous')) return copperImg;
-  if (value.includes('battery')) return batteriesImg;
-  if (value.includes('it asset')) return itImg;
-  if (value.includes('e-waste') || value.includes('pcb')) return pcbImg;
-  return fallbackImg;
+  return fallbackImageForCategory(category);
 };
 
 const numeric = (value: unknown): number => Number(value ?? 0) || 0;
@@ -78,16 +82,20 @@ const epoch = (value: unknown, fallback: number): number => {
   const parsed = typeof value === 'string' ? Date.parse(value) : NaN;
   return Number.isFinite(parsed) ? parsed : fallback;
 };
-const statusOf = (value: unknown): Lot['status'] => {
+const statusOf = (value: unknown, endsAt: number): Lot['status'] => {
+  if (value === 'closed' || value === 'cancelled' || value === 'awarded' || value === 'expired' || value === 'needs_action') {
+    return 'ended';
+  }
+  if (endsAt > 0 && endsAt <= Date.now()) return 'ended';
   if (value === 'live' || value === 'extended' || value === 'paused') return 'live';
-  if (value === 'closed' || value === 'cancelled' || value === 'awarded') return 'ended';
   return 'upcoming';
 };
 
 export function toLot(row: ApiAuction): Lot {
   const category = String(row.category ?? 'Uncategorised');
   const startsAt = epoch(row.schedule_start, Date.now());
-  const endsAt = epoch(row.schedule_end, startsAt);
+  const endsAt = row.schedule_end ? epoch(row.schedule_end, 0) : 0;
+  const lotStatus = statusOf(row.status, endsAt);
   const bids = Array.isArray(row.bids) ? row.bids : [];
   const subLots = Array.isArray(row.sub_lots) ? row.sub_lots : [];
   const terms = typeof row.terms === 'string'
@@ -106,7 +114,7 @@ export function toLot(row: ApiAuction): Lot {
     bidders: numeric(row.bidders),
     startsAt,
     endsAt,
-    status: statusOf(row.status),
+    status: lotStatus,
     image: imageFor(category, row.photos, row.image_url ?? row.cover_image_url ?? row.thumbnail_url),
     emd: numeric(row.emd_amount_inr),
     increment: numeric(row.bid_increment_inr),
@@ -133,7 +141,7 @@ export function toLot(row: ApiAuction): Lot {
     terms,
     isRegistered: row.is_registered === true,
     isInterested: row.is_interested === true,
-    registrationOpen: row.registration_open !== false,
+    registrationOpen: lotStatus !== 'ended' && row.registration_open !== false,
     registrationEnd: row.registration_end ? epoch(row.registration_end, 0) : null,
   };
 }
@@ -157,6 +165,19 @@ export async function getCategories(): Promise<string[]> {
 
 export function formatINR(value: number): string {
   return `₹${value.toLocaleString('en-IN')}`;
+}
+
+const IST_DATE_TIME = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function formatIstDateTime(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  return IST_DATE_TIME.format(new Date(ms));
 }
 
 export function timeLeft(endsAt: number): { label: string; urgent: boolean } {

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage, type LegalSection } from "@/components/legal-page";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/terms")({
           "The agreement governing use of the Scrapify Auctions B2B industrial scrap marketplace — registration, bidding, EMD, payment, lifting and dispute resolution.",
       },
     ],
+    links: [canonicalLink("/terms")],
   }),
   component: TermsPage,
 });

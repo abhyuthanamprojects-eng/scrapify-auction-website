@@ -54,7 +54,7 @@ export function SecurityGate({ children, admin = false }: { children: ReactNode;
   const blocked = !assessment.allowed || (admin && assessment.device !== "desktop" && assessment.device !== "tablet");
   if (!blocked) return <>{children}</>;
   const mobile = assessment.device === "mobile-phone" || (admin && assessment.device === "tablet");
-  return <div className="flex min-h-screen items-center justify-center bg-background px-6 text-center"><div className="max-w-lg"><h1 className="text-2xl font-bold text-foreground">{mobile ? "Mobile access blocked" : "Browser not supported"}</h1><p className="mt-3 text-muted-foreground">{mobile ? "This platform is not available on mobile browsers. Please use the Scrapify mobile application." : "For security and compatibility, use Google Chrome, Microsoft Edge, Mozilla Firefox, or Apple Safari."}</p></div></div>;
+  return <main id="main-content" className="flex min-h-screen items-center justify-center bg-background px-6 text-center"><div className="max-w-lg"><h1 className="text-2xl font-bold text-foreground">{mobile ? "Mobile access blocked" : "Browser not supported"}</h1><p className="mt-3 text-muted-foreground">{mobile ? "This platform is not available on mobile browsers. Please use the Scrapify mobile application." : "For security and compatibility, use Google Chrome, Microsoft Edge, Mozilla Firefox, or Apple Safari."}</p></div></main>;
 }
 
 export function initBrowserSecurity() {

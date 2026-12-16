@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage, type LegalSection } from "@/components/legal-page";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/help")({
   head: () => ({
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/help")({
           "Get help with registration, business verification, auction templates, EMD, bidding, payment and lifting on Scrapify Auctions.",
       },
     ],
+    links: [canonicalLink("/help")],
   }),
   component: HelpPage,
 });

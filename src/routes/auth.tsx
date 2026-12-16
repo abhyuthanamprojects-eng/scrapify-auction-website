@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Gavel } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { redirectIfAuthenticated } from "@/lib/route-guards";
+import { canonicalLink } from "@/lib/seo";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup"]).optional(),
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/auth")({
         content: "Access buyer bidding rooms or the enterprise console.",
       },
     ],
+    links: [canonicalLink("/auth")],
   }),
   component: AuthPage,
 });
@@ -148,7 +150,7 @@ function AuthPage() {
         window.dispatchEvent(new CustomEvent("scrapify:auth"));
         navigate({ to: target(search.redirect ?? null, workspace) });
       } catch (err) {
-        setError("Invalid email/mobile or password.");
+        setError(err instanceof Error && err.message ? err.message : "Invalid email/mobile or password.");
       } finally { setBusy(false); }
       return;
     }
@@ -205,7 +207,7 @@ function AuthPage() {
         return;
       }
     } catch (err) {
-      setError("Invalid email/mobile or password.");
+      setError(err instanceof Error && err.message ? err.message : "Invalid email/mobile or password.");
     } finally {
       setBusy(false);
     }
@@ -213,7 +215,7 @@ function AuthPage() {
 
   return (
     <div className="min-h-screen bg-[color:var(--navy)] text-white">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+      <main id="main-content" className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
         <Link to="/" className="mb-8 inline-flex items-center gap-2 font-display text-lg font-bold">
           <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-lg bg-white">
             <img src="/logo.svg" alt="Scrapify Auctions" className="h-full w-full object-contain" />
@@ -247,7 +249,7 @@ function AuthPage() {
                   OTP sent to <span className="font-semibold text-white">{otpDestination}</span>
                 </div>
                 <Field label="4-digit OTP" type="text" value={otp} onChange={(v) => setOtp(v.replace(/\D/g, "").slice(0, 4))} required />
-                <button type="button" className="text-sm text-[color:var(--auction)] hover:underline" onClick={() => { setOtpStep(false); setOtp(""); }}>Change email/mobile</button>
+                <button type="button" className="text-sm text-[color:var(--auction-bright)] hover:underline" onClick={() => { setOtpStep(false); setOtp(""); }}>Change email/mobile</button>
               </>
             ) : mode === "signup" ? (
               <>
@@ -280,7 +282,7 @@ function AuthPage() {
                 {loginMode === "password" ? (
                   <Field label="Password" type="password" value={password} onChange={setPassword} required />
                 ) : (
-                  <p className="text-xs text-white/50">We’ll send a one-time code to the selected email or mobile number.</p>
+                  <p className="text-xs text-white/75">We’ll send a one-time code to the selected email or mobile number.</p>
                 )}
               </>
             )}
@@ -305,7 +307,7 @@ function AuthPage() {
                 New to Scrapify?{" "}
                 <Link
                   to="/register"
-                  className="font-semibold text-[color:var(--auction)] hover:underline"
+                  className="font-semibold text-[color:var(--auction-bright)] hover:underline"
                 >
                   Create an account
                 </Link>
@@ -314,7 +316,7 @@ function AuthPage() {
               <>
                 Already have an account?{" "}
                 <button
-                  className="font-semibold text-[color:var(--auction)] hover:underline"
+                  className="font-semibold text-[color:var(--auction-bright)] hover:underline"
                   onClick={() => setMode("signin")}
                 >
                   Sign in
@@ -324,7 +326,7 @@ function AuthPage() {
           </div>
 
           {mode === "signin" && (
-            <div className="mt-4 border-t border-white/10 pt-4 text-center text-xs text-white/50">
+            <div className="mt-4 border-t border-white/10 pt-4 text-center text-xs text-white/75">
               Internal staff?{" "}
               <a
                 href="https://admin.scrapifyauctions.com/login"
@@ -335,7 +337,7 @@ function AuthPage() {
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

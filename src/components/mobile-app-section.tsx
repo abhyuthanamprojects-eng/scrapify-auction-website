@@ -53,7 +53,7 @@ export function MobileAppSection() {
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
           {/* Left: Content */}
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--auction)]/30 bg-[color:var(--auction)]/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--auction)]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--auction-bright)]/30 bg-[color:var(--auction-bright)]/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--auction-bright)]">
               <Smartphone className="h-3.5 w-3.5" />
               Scrapify Mobile App
             </span>
@@ -63,13 +63,13 @@ export function MobileAppSection() {
                 ? <>
                     {config.app_tagline.split("—")[0]}—
                     <br className="hidden sm:block" />
-                    <span className="text-[color:var(--auction)]">{config.app_tagline.split("—")[1].trim()}</span>
+                    <span className="text-[color:var(--auction-bright)]">{config.app_tagline.split("—")[1].trim()}</span>
                   </>
                 : <>{config.app_tagline}</>
               }
             </h2>
 
-            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-white/60">
+            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-white/75">
               {config.app_description}
             </p>
 
@@ -79,8 +79,8 @@ export function MobileAppSection() {
                   key={f.label}
                   className="flex flex-col items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] p-3 backdrop-blur"
                 >
-                  <f.icon className="h-5 w-5 text-[color:var(--auction)]" />
-                  <span className="text-center text-[10px] font-medium leading-tight text-white/50">
+                  <f.icon className="h-5 w-5 text-[color:var(--auction-bright)]" />
+                  <span className="text-center text-[10px] font-medium leading-tight text-white/75">
                     {f.label}
                   </span>
                 </div>
@@ -126,7 +126,7 @@ export function MobileAppSection() {
 
             {!hasStoreLinks && (
               <div className="mt-8">
-                <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--auction)]/20 bg-[color:var(--auction)]/5 px-4 py-2 text-sm font-medium text-[color:var(--auction)]">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[color:var(--auction-bright)]/25 bg-[color:var(--auction-bright)]/10 px-4 py-2 text-sm font-medium text-[color:var(--auction-bright)]">
                   <Bell className="h-4 w-4" />
                   Coming soon on App Store &amp; Google Play
                 </span>
@@ -165,22 +165,26 @@ export function MobileAppSection() {
                   {/* App header */}
                   <div className="flex items-center gap-2 px-5 py-3">
                     <img
-                      src="/scrapify-auction-app-icon.png"
+                      src="/scrapify-auction-app-icon-96.png"
                       alt="Scrapify"
+                      width={32}
+                      height={32}
+                      loading="lazy"
+                      decoding="async"
                       className="h-8 w-8 rounded-lg"
                     />
                     <div>
                       <div className="text-xs font-bold text-white">Scrapify Auctions</div>
-                      <div className="text-[9px] text-white/40">Enterprise Auctions</div>
+                      <div className="text-[9px] text-white/75">Enterprise Auctions</div>
                     </div>
                   </div>
 
                   {/* Mock auction cards */}
                   <div className="space-y-2.5 px-4 pb-6">
                     {[
-                      { title: "HMS Ferrous Scrap", bid: "₹42,00,000", status: "LIVE", color: "#EF4444" },
-                      { title: "Copper Wire Lot", bid: "₹18,50,000", status: "Upcoming", color: "#F97316" },
-                      { title: "IT Equipment Bulk", bid: "₹6,25,000", status: "Open", color: "#22C55E" },
+                      { title: "HMS Ferrous Scrap", bid: "₹42,00,000", status: "LIVE", color: "#B91C1C" },
+                      { title: "Copper Wire Lot", bid: "₹18,50,000", status: "Upcoming", color: "#C2410C" },
+                      { title: "IT Equipment Bulk", bid: "₹6,25,000", status: "Open", color: "#15803D" },
                     ].map((card) => (
                       <div
                         key={card.title}
@@ -188,10 +192,10 @@ export function MobileAppSection() {
                       >
                         <div className="flex items-start justify-between">
                           <div>
-                            <div className="text-[11px] font-semibold text-white/90">
+                            <div className="text-[11px] font-semibold text-white/95">
                               {card.title}
                             </div>
-                            <div className="mt-0.5 text-[10px] text-white/40">Forward Auction</div>
+                            <div className="mt-0.5 text-[10px] text-white/75">Forward Auction</div>
                           </div>
                           <span
                             className="rounded-full px-2 py-0.5 text-[8px] font-bold text-white"
@@ -202,12 +206,12 @@ export function MobileAppSection() {
                         </div>
                         <div className="mt-2 flex items-center justify-between">
                           <div>
-                            <div className="text-[8px] uppercase text-white/30">Current Bid</div>
-                            <div className="text-sm font-extrabold text-[color:var(--auction)]">
+                            <div className="text-[8px] uppercase text-white/75">Current Bid</div>
+                            <div className="text-sm font-extrabold text-[color:var(--auction-bright)]">
                               {card.bid}
                             </div>
                           </div>
-                          <button className="rounded-lg bg-[color:var(--auction)] px-3 py-1 text-[9px] font-bold text-white">
+                          <button type="button" className="rounded-lg bg-[color:var(--auction)] px-3 py-1 text-[9px] font-bold text-white">
                             Bid Now
                           </button>
                         </div>
@@ -221,10 +225,10 @@ export function MobileAppSection() {
                       {["Home", "Auctions", "Bids", "Profile"].map((tab, i) => (
                         <div key={tab} className="flex flex-col items-center gap-0.5">
                           <div
-                            className={`h-4 w-4 rounded-md ${i === 1 ? "bg-[color:var(--auction)]" : "bg-white/10"}`}
+                            className={`h-4 w-4 rounded-md ${i === 1 ? "bg-[color:var(--auction-bright)]" : "bg-white/20"}`}
                           />
                           <span
-                            className={`text-[8px] font-medium ${i === 1 ? "text-[color:var(--auction)]" : "text-white/30"}`}
+                            className={`text-[8px] font-medium ${i === 1 ? "text-[color:var(--auction-bright)]" : "text-white/75"}`}
                           >
                             {tab}
                           </span>
@@ -243,19 +247,19 @@ export function MobileAppSection() {
                   </div>
                   <div>
                     <div className="text-[10px] font-bold text-white">KYC Verified</div>
-                    <div className="text-[8px] text-white/40">Secure bidding</div>
+                    <div className="text-[8px] text-white/80">Secure bidding</div>
                   </div>
                 </div>
               </div>
 
               <div className="absolute -right-2 bottom-28 rounded-xl border border-white/10 bg-[color:var(--navy)] px-3 py-2 shadow-xl backdrop-blur sm:-right-6">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--auction)]/20">
-                    <TrendingUp className="h-4 w-4 text-[color:var(--auction)]" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[color:var(--auction-bright)]/20">
+                    <TrendingUp className="h-4 w-4 text-[color:var(--auction-bright)]" />
                   </div>
                   <div>
                     <div className="text-[10px] font-bold text-white">Live Alerts</div>
-                    <div className="text-[8px] text-white/40">Never miss a bid</div>
+                    <div className="text-[8px] text-white/80">Never miss a bid</div>
                   </div>
                 </div>
               </div>

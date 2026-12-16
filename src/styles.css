@@ -63,6 +63,7 @@
   --color-navy-2: var(--navy-2);
   --color-accent-blue: var(--accent-blue);
   --color-auction: var(--auction);
+  --color-auction-bright: var(--auction-bright);
   --color-gold-soft: var(--gold-soft);
   --color-success: var(--success);
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
@@ -75,7 +76,8 @@
   --navy: oklch(0.24 0.055 260);           /* #0B1F3A */
   --navy-2: oklch(0.31 0.06 260);          /* #13284A */
   --accent-blue: oklch(0.53 0.16 258);     /* #1565C0 */
-  --auction: oklch(0.71 0.18 45);          /* #F97316 */
+  --auction: oklch(0.51 0.19 41);          /* #B83A00 — >=4.7:1 contrast with white & light tints */
+  --auction-bright: oklch(0.75 0.16 50);   /* #FB923C — >=7:1 contrast on dark --navy backgrounds */
   --gold-soft: oklch(0.83 0.11 65);        /* #FDBA74 */
   --success: oklch(0.72 0.19 145);         /* #22C55E */
 
@@ -91,7 +93,7 @@
   --secondary-foreground: oklch(0.24 0.055 260);
   --muted: oklch(0.955 0.008 250);
   --muted-foreground: oklch(0.5 0.02 260);
-  --accent: oklch(0.71 0.18 45);
+  --accent: oklch(0.51 0.19 41);
   --accent-foreground: oklch(1 0 0);
   --destructive: oklch(0.6 0.22 27);
   --destructive-foreground: oklch(0.984 0.003 247.858);

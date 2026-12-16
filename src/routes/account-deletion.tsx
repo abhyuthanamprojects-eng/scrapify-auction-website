@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage, type LegalSection } from "@/components/legal-page";
+import { canonicalLink } from "@/lib/seo";
 
 export const Route = createFileRoute("/account-deletion")({
   head: () => ({
@@ -7,6 +8,7 @@ export const Route = createFileRoute("/account-deletion")({
       { title: "Account Deletion — Scrapify Auctions" },
       { name: "description", content: "Request deletion of your Scrapify Auctions account and associated personal data." },
     ],
+    links: [canonicalLink("/account-deletion")],
   }),
   component: AccountDeletionPage,
 });
