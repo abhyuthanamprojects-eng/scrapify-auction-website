@@ -12,7 +12,6 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { initBrowserSecurity, SecurityGate } from "@/lib/browser-security";
-import { supabase as supabaseImport } from "@/integrations/supabase/client";
 import { MobileTabBar } from "@/components/mobile-tabbar";
 import { useIsEmbedded } from "@/components/legal-page";
 import { Toaster } from "@/components/ui/sonner";
@@ -148,17 +147,24 @@ function RootComponent() {
     if (!supabaseUrl || !supabaseKey) {
       return;
     }
-    try {
-      const { data } = supabaseImport.auth.onAuthStateChange((event) => {
-        if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-          router.invalidate();
-          if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-        }
-      });
-      return () => data.subscription.unsubscribe();
-    } catch {
-      return;
-    }
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void import("@/integrations/supabase/client")
+      .then(({ supabase }) => {
+        if (!active) return;
+        const { data } = supabase.auth.onAuthStateChange((event) => {
+          if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+            router.invalidate();
+            if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+          }
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [router, queryClient]);
 
   const embedded = useIsEmbedded();

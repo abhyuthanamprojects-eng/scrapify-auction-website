@@ -68,13 +68,30 @@ function applySecurityHeaders(headers: Headers): void {
   headers.set("Content-Security-Policy-Report-Only", CSP_REPORT_ONLY);
 }
 
+function buildEdgeCacheEntry(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "public, max-age=300, s-maxage=300");
+  headers.set("X-Edge-Stored-At", String(Date.now()));
+  headers.delete("X-Edge-Cache");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function finalizeResponse(response: Response, cacheable: boolean, cacheStatus?: string): Response {
   const headers = new Headers(response.headers);
+  headers.delete("X-Edge-Stored-At");
   applySecurityHeaders(headers);
   if (cacheable && response.status >= 200 && response.status < 300) {
-    if (!headers.has("Cache-Control")) {
-      headers.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=60");
-    }
+    const isXml = (headers.get("content-type") ?? "").includes("application/xml");
+    headers.set(
+      "Cache-Control",
+      isXml
+        ? "public, max-age=300, s-maxage=600, stale-while-revalidate=300"
+        : "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+    );
     if (cacheStatus) headers.set("X-Edge-Cache", cacheStatus);
   } else if (!headers.has("Cache-Control")) {
     headers.set("Cache-Control", "private, no-store");
@@ -195,49 +212,48 @@ export default {
         : null;
     const cacheKey = canUseEdgeCache && edgeCache ? new Request(url.toString(), { method: "GET" }) : null;
 
+    const refreshOriginResponse = async (): Promise<Response> => {
+      let response: Response;
+      if (url.pathname === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
+        const xml = await buildSitemapXml();
+        response = finalizeResponse(
+          new Response(request.method === "HEAD" ? null : xml, {
+            status: 200,
+            headers: { "content-type": "application/xml; charset=utf-8" },
+          }),
+          true,
+          "MISS",
+        );
+      } else {
+        const handler = await getServerEntry();
+        const rawResponse = await handler.fetch(request, env, ctx);
+        const normalized = await normalizeCatastrophicSsrResponse(rawResponse);
+        response = finalizeResponse(normalized, canUseEdgeCache, canUseEdgeCache ? "MISS" : undefined);
+      }
+      if (cacheKey && edgeCache && response.status === 200) {
+        await edgeCache.put(cacheKey, buildEdgeCacheEntry(response.clone()));
+      }
+      return response;
+    };
+
     if (cacheKey && edgeCache) {
       const cached = await edgeCache.match(cacheKey);
       if (cached) {
+        const storedAt = Number(cached.headers.get("X-Edge-Stored-At") || "0");
+        const isStale = !storedAt || Date.now() - storedAt > 30_000;
+        if (isStale) {
+          const execCtx = ctx as ExecutionContextLike | undefined;
+          if (typeof execCtx?.waitUntil === "function") {
+            execCtx.waitUntil(refreshOriginResponse().catch(() => null));
+          }
+          return finalizeResponse(cached, true, "STALE");
+        }
         return finalizeResponse(cached, true, "HIT");
       }
     }
 
-    if (url.pathname === "/sitemap.xml" && (request.method === "GET" || request.method === "HEAD")) {
-      const xml = await buildSitemapXml();
-      const xmlResponse = finalizeResponse(
-        new Response(request.method === "HEAD" ? null : xml, {
-          status: 200,
-          headers: {
-            "content-type": "application/xml; charset=utf-8",
-            "cache-control": "public, max-age=300, s-maxage=600, stale-while-revalidate=300",
-          },
-        }),
-        true,
-        "MISS",
-      );
-      if (cacheKey && edgeCache) {
-        const execCtx = ctx as ExecutionContextLike | undefined;
-        const putPromise = edgeCache.put(cacheKey, xmlResponse.clone());
-        if (typeof execCtx?.waitUntil === "function") execCtx.waitUntil(putPromise);
-      }
-      return xmlResponse;
-    }
-
     try {
-      const handler = await getServerEntry();
-      const rawResponse = await handler.fetch(request, env, ctx);
-      const normalized = await normalizeCatastrophicSsrResponse(rawResponse);
-      const response = finalizeResponse(normalized, canUseEdgeCache, canUseEdgeCache ? "MISS" : undefined);
-
-      if (cacheKey && edgeCache && response.status === 200) {
-        const execCtx = ctx as ExecutionContextLike | undefined;
-        const putPromise = edgeCache.put(cacheKey, response.clone());
-        if (typeof execCtx?.waitUntil === "function") {
-          execCtx.waitUntil(putPromise);
-        }
-      }
-
-      return response;
+      return await refreshOriginResponse();
     } catch (error) {
       console.error(error);
       return finalizeResponse(
