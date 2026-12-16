@@ -12,9 +12,12 @@ export const Route = createFileRoute("/_authenticated")({
     }
     try {
       const response = await api.me();
-      return { user: response.user ?? response.data?.user };
-    } catch {
-      api.setToken(null);
+      return { user: response.user ?? response.data?.user ?? response.data };
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401) {
+        api.setToken(null);
+      }
       throw redirect({
         to: "/auth",
         search: { redirect: location.href, mode: "signin" as const },

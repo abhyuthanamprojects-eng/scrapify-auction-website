@@ -150,7 +150,7 @@ function AuthPage() {
         window.dispatchEvent(new CustomEvent("scrapify:auth"));
         navigate({ to: target(search.redirect ?? null, workspace) });
       } catch (err) {
-        setError("Invalid email/mobile or password.");
+        setError(err instanceof Error && err.message ? err.message : "Invalid email/mobile or password.");
       } finally { setBusy(false); }
       return;
     }
@@ -207,7 +207,7 @@ function AuthPage() {
         return;
       }
     } catch (err) {
-      setError("Invalid email/mobile or password.");
+      setError(err instanceof Error && err.message ? err.message : "Invalid email/mobile or password.");
     } finally {
       setBusy(false);
     }

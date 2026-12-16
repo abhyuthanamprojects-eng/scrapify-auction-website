@@ -29,6 +29,7 @@ import {
 } from "@/lib/enterprise";
 import { api } from "@/lib/api-client";
 import { Card, PageHead, Pill } from "@/components/console/shell";
+import { KycRequired } from "@/components/kyc-required";
 
 export const Route = createFileRoute("/console/events/new")({
   head: () => ({
@@ -77,8 +78,12 @@ function CreateEventWizard() {
   const categoryObjects: any[] = Array.isArray(categoryResponse?.data) ? categoryResponse.data : [];
   const categories = categoryObjects.map((c: any) => String(c.name ?? c));
   const vendors = Array.isArray(vendorResponse?.data) ? vendorResponse.data : [];
-  const vendorProfile = meResponse?.user?.vendor ?? meResponse?.data?.user?.vendor ?? null;
+  const vendorProfile = meResponse?.user?.vendor ?? meResponse?.data?.user?.vendor ?? meResponse?.data?.vendor ?? null;
+  const vendorStatus = String(vendorProfile?.status ?? "").toLowerCase();
   const vendorCompanyName = vendorProfile?.company_name ?? "";
+  if (vendorProfile && vendorStatus !== "approved") {
+    return <KycRequired feature="Auction creation" />;
+  }
   const [step, setStep] = useState(0);
 
   // Step 1: Purpose
