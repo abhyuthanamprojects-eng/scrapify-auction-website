@@ -5,7 +5,9 @@
 const runtimeApiUrl =
   typeof window !== "undefined"
     ? (window as Window & { ENV_API_URL?: string }).ENV_API_URL
-    : undefined;
+    : typeof process !== "undefined"
+      ? process.env?.VITE_API_URL || process.env?.VITE_API_BASE_URL
+      : undefined;
 const API_BASE_URL = (
   runtimeApiUrl ||
   import.meta.env.VITE_API_URL ||

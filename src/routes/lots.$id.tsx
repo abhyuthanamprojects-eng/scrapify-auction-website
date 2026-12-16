@@ -49,7 +49,16 @@ function normalizeEmdStatus(value: unknown): EmdStatus {
 
 export const Route = createFileRoute("/lots/$id")({
   loader: async ({ params }) => {
-    const lot = await getLot(params.id);
+    let lot: Lot;
+    try {
+      lot = await getLot(params.id);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 404 || status === 403 || (error instanceof Error && /not found/i.test(error.message))) {
+        throw notFound();
+      }
+      throw error;
+    }
     let emdStatus: EmdStatus = "not_paid";
     if (api.getToken()) {
       try {
@@ -226,7 +235,7 @@ function LotDetail() {
 
       <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr]">
         {/* Left: image + facts */}
-        <div>
+        <div className="min-w-0">
           <div className="card-soft overflow-hidden">
             <div className="relative aspect-[4/3] bg-muted">
               <img
@@ -258,7 +267,7 @@ function LotDetail() {
           </div>
 
           <div className="mt-6">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <span className="rounded-full bg-muted px-2 py-0.5">{lot.category}</span>
               <span>{lot.id}</span>
               <span>·</span>
@@ -293,28 +302,30 @@ function LotDetail() {
             <div className="border-b border-border px-5 py-3">
               <h2 className="font-display text-lg font-bold">Lot breakdown</h2>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-muted text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-2">Sub-lot</th>
-                  <th className="px-5 py-2">Material</th>
-                  <th className="px-5 py-2">Qty</th>
-                  <th className="px-5 py-2">Base price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {subLots(lot).map((sl) => (
-                  <tr key={sl.no} className="border-t border-border">
-                    <td className="px-5 py-2.5 font-medium">{sl.no}</td>
-                    <td className="px-5 py-2.5">{sl.description}</td>
-                    <td className="px-5 py-2.5">{sl.quantity}</td>
-                    <td className="px-5 py-2.5 font-display font-bold">
-                      {formatINR(sl.startPrice)}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-sm">
+                <thead className="bg-muted text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2 sm:px-5">Sub-lot</th>
+                    <th className="px-4 py-2 sm:px-5">Material</th>
+                    <th className="px-4 py-2 sm:px-5">Qty</th>
+                    <th className="px-4 py-2 sm:px-5">Base price</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {subLots(lot).map((sl) => (
+                    <tr key={sl.no} className="border-t border-border">
+                      <td className="px-4 py-2.5 font-medium sm:px-5">{sl.no}</td>
+                      <td className="px-4 py-2.5 sm:px-5">{sl.description}</td>
+                      <td className="px-4 py-2.5 sm:px-5">{sl.quantity}</td>
+                      <td className="px-4 py-2.5 font-display font-bold sm:px-5">
+                        {formatINR(sl.startPrice)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Inspection */}
@@ -322,11 +333,11 @@ function LotDetail() {
             <h2 className="font-display text-lg font-bold">Inspection</h2>
             <dl className="mt-3 grid gap-3 sm:grid-cols-2">
               {Object.entries(inspection(lot)).map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-border p-3 text-sm">
+                <div key={label} className="min-w-0 rounded-xl border border-border p-3 text-sm">
                   <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
                     {label}
                   </dt>
-                  <dd className="mt-0.5 font-semibold text-foreground">{value}</dd>
+                  <dd className="mt-0.5 break-words font-semibold text-foreground">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -389,7 +400,7 @@ function LotDetail() {
         </div>
 
         {/* Right: bid panel */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           {primaryRole === "seller" ? (
             <div className="card-soft p-6">
               <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -637,11 +648,11 @@ function Fact({
   value: string;
 }) {
   return (
-    <div className="card-soft p-4">
+    <div className="min-w-0 card-soft p-4">
       <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" /> {label}
+        <Icon className="h-3.5 w-3.5 shrink-0" /> {label}
       </div>
-      <div className="mt-1 text-sm font-semibold text-foreground">{value}</div>
+      <div className="mt-1 break-words text-sm font-semibold text-foreground">{value}</div>
     </div>
   );
 }
