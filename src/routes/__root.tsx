@@ -143,13 +143,22 @@ function RootComponent() {
   }, []);
 
   useEffect(() => {
-    const { data } = supabaseImport.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-        router.invalidate();
-        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-      }
-    });
-    return () => data.subscription.unsubscribe();
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if (!supabaseUrl || !supabaseKey) {
+      return;
+    }
+    try {
+      const { data } = supabaseImport.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+          router.invalidate();
+          if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+        }
+      });
+      return () => data.subscription.unsubscribe();
+    } catch {
+      return;
+    }
   }, [router, queryClient]);
 
   const embedded = useIsEmbedded();
