@@ -329,7 +329,10 @@ function CreateEventWizard() {
       const start = new Date(startTime);
       const end = new Date(endTime);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-        throw new Error("Enter valid start and end date/time values.");
+        throw new Error("Auction end date/time must be strictly after the start date/time.");
+      }
+      if (!createdAuctionCode && end.getTime() <= Date.now()) {
+        throw new Error("Auction end date/time must be in the future.");
       }
       const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
       const maximumDuration = Number(maximumDurationMins);
