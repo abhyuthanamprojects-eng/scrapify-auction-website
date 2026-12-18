@@ -1,11 +1,12 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { SiteHeader } from "@/components/site-header";
 import { useAuth } from "@/hooks/use-auth";
-import { requireRole } from "@/lib/route-guards";
+import { ClientRoleGate } from "@/components/client-role-gate";
 import { Factory, PackagePlus, TrendingUp } from "lucide-react";
 
+const SELLER_ROLES = ["seller"];
+
 export const Route = createFileRoute("/_authenticated/seller")({
-  beforeLoad: ({ location }) => requireRole(location, ["seller"]),
   head: () => ({
     meta: [
       { title: "Seller console — Scrapify Auction" },
@@ -17,7 +18,11 @@ export const Route = createFileRoute("/_authenticated/seller")({
       { property: "og:description", content: "List scrap, run auctions, get paid." },
     ],
   }),
-  component: SellerDashboard,
+  component: () => (
+    <ClientRoleGate allowed={SELLER_ROLES}>
+      <SellerDashboard />
+    </ClientRoleGate>
+  ),
 });
 
 function SellerDashboard() {

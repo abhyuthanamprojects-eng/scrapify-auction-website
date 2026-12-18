@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useGateUser } from "@/components/client-role-gate";
 import { useState, useEffect } from "react";
 import {
   User,
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/portal/profile")({
 });
 
 function ProfilePage() {
-  const { user } = Route.useRouteContext();
+  const user = useGateUser();
   const vendor = user?.vendor;
   const org = user?.organization;
   const locality = [vendor?.city, vendor?.state].filter(Boolean).join(", ");

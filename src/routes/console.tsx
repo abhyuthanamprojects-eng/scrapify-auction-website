@@ -1,22 +1,24 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { ClientRoleGate } from "@/components/client-role-gate";
 import { ConsoleShell } from "@/components/console/shell";
-import { requireRole } from "@/lib/route-guards";
+
+const SELLER_ROLES = ["seller"];
+const SELLER_PATHS = ["/console/events", "/console/orders", "/console/disputes"];
+
+function allowSellerPath(pathname: string): boolean {
+  return (
+    pathname === "/console" ||
+    SELLER_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  );
+}
 
 export const Route = createFileRoute("/console")({
   ssr: false,
-  beforeLoad: async ({ location }) => {
-    const auth = await requireRole(location, ["seller"]);
-    const sellerPaths = ["/console/events", "/console/orders", "/console/disputes"];
-    const sellerRouteAllowed = location.pathname === "/console"
-      || sellerPaths.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`));
-    if (!sellerRouteAllowed) {
-      throw redirect({ to: "/access-denied", search: { from: location.href } });
-    }
-    return auth;
-  },
   component: () => (
-    <ConsoleShell>
-      <Outlet />
-    </ConsoleShell>
+    <ClientRoleGate allowed={SELLER_ROLES} routePrefix="/console" allowPath={allowSellerPath}>
+      <ConsoleShell>
+        <Outlet />
+      </ConsoleShell>
+    </ClientRoleGate>
   ),
 });

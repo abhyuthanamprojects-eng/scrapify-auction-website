@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useGateUser } from "@/components/client-role-gate";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   FileText,
@@ -52,7 +53,7 @@ interface DocumentItem {
 }
 
 function VendorDocumentsPage() {
-  const { user } = Route.useRouteContext();
+  const user = useGateUser();
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);

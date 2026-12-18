@@ -13,7 +13,7 @@ import {
 import { SiteHeader } from "@/components/site-header";
 import { getLot, formatINR, type Lot } from "@/lib/auction-data";
 import { api } from "@/lib/api-client";
-import { requireRole } from "@/lib/route-guards";
+import { ClientRoleGate } from "@/components/client-role-gate";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
 import {
@@ -22,9 +22,10 @@ import {
   notify,
 } from "@/lib/customer-flow";
 
+const BUYER_ROLES = ["buyer"];
+
 export const Route = createFileRoute("/live/$id")({
   ssr: false,
-  beforeLoad: ({ location }) => requireRole(location, ["buyer"]),
   loader: async ({ params }) => {
     const lot = await getLot(params.id);
     return { lot };
@@ -50,7 +51,11 @@ export const Route = createFileRoute("/live/$id")({
       ],
     };
   },
-  component: LiveRoom,
+  component: () => (
+    <ClientRoleGate allowed={BUYER_ROLES} routePrefix="/live">
+      <LiveRoom />
+    </ClientRoleGate>
+  ),
   notFoundComponent: () => (
     <Shell>
       <h1 className="font-display text-3xl font-bold">Bidding room not found</h1>

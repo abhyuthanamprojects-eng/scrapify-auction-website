@@ -6,11 +6,12 @@ import { useAuth } from "@/hooks/use-auth";
 import { api } from "@/lib/api-client";
 import { getAuctions, formatINR, type Lot } from "@/lib/auction-data";
 import { EMD_LABEL } from "@/lib/customer-flow";
-import { requireRole } from "@/lib/route-guards";
+import { ClientRoleGate } from "@/components/client-role-gate";
 import { Gavel, Wallet, ClipboardList, Heart } from "lucide-react";
 
+const BUYER_ROLES = ["buyer"];
+
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  beforeLoad: ({ location }) => requireRole(location, ["buyer"]),
   loader: async () => {
     const [bids, emd, wallet, auctions] = await Promise.all([
       api.getMyBids().catch(() => ({ data: { active: [], won: [], lost: [] } })),
@@ -36,7 +37,11 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { property: "og:description", content: "Bidding, wallet and lifted lots." },
     ],
   }),
-  component: BuyerDashboard,
+  component: () => (
+    <ClientRoleGate allowed={BUYER_ROLES}>
+      <BuyerDashboard />
+    </ClientRoleGate>
+  ),
 });
 
 function BuyerDashboard() {
