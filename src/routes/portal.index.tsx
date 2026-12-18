@@ -1,4 +1,5 @@
-import { createFileRoute, Link, getRouteApi } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useGateUser } from "@/components/client-role-gate";
 import { useState } from "react";
 import { FORMAT_LABEL, cr, fmtDate, timeLeft, type AuctionEvent } from "@/lib/enterprise";
 import { loadEvents } from "@/lib/enterprise-api";
@@ -29,8 +30,6 @@ export const Route = createFileRoute("/portal/")({
   component: PortalHome,
 });
 
-const portalRoute = getRouteApi("/portal");
-
 /** The signed-in bidder is represented by the first participant of each event. */
 export const myPart = (e: AuctionEvent) => {
   const participant = e.participants?.[0] ?? {};
@@ -58,7 +57,7 @@ const CTA: Record<string, string> = {
 };
 
 function PortalHome() {
-  const { user } = portalRoute.useRouteContext();
+  const user = useGateUser();
   const isVerified = user?.vendor?.status === "approved";
 
   if (!isVerified) {

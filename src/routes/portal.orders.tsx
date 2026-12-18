@@ -1,4 +1,5 @@
-import { createFileRoute, Link, getRouteApi } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useGateUser } from "@/components/client-role-gate";
 import { QrCode } from "lucide-react";
 import { Card, PageHead, Pill, Table, Kpi } from "@/components/console/shell";
 import { cr, inr } from "@/lib/enterprise";
@@ -21,10 +22,8 @@ export const Route = createFileRoute("/portal/orders")({
   component: VendorOrdersPage,
 });
 
-const portalRoute = getRouteApi("/portal");
-
 function VendorOrdersPage() {
-  const { user } = portalRoute.useRouteContext();
+  const user = useGateUser();
   const isVerified = user?.vendor?.status === "approved";
 
   if (!isVerified) {

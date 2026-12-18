@@ -1,17 +1,25 @@
 import { createFileRoute, Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Gavel, ShieldCheck, Store, PackageCheck, FileText, Award, UserCircle } from "lucide-react";
-import { requireRole } from "@/lib/route-guards";
+import { ShieldCheck, Store } from "lucide-react";
+import { ClientRoleGate, type GateUser } from "@/components/client-role-gate";
 import { PendingReviewWorkspace } from "@/components/kyc-required";
+
+const BUYER_ROLES = ["buyer"];
 
 export const Route = createFileRoute("/portal")({
   ssr: false,
-  beforeLoad: ({ location }) => requireRole(location, ["buyer"]),
-  component: PortalLayout,
+  component: PortalRouteWrapper,
 });
 
-function PortalLayout() {
+function PortalRouteWrapper() {
+  return (
+    <ClientRoleGate allowed={BUYER_ROLES} routePrefix="/portal">
+      {(user) => <PortalLayout user={user} />}
+    </ClientRoleGate>
+  );
+}
+
+function PortalLayout({ user }: { user: GateUser }) {
   const { pathname } = useLocation();
-  const { user } = Route.useRouteContext();
 
   const VENDOR_NAV = [
     { to: "/portal", label: "My Invitations & Bids", exact: true },
