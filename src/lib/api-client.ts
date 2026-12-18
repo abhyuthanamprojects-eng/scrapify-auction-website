@@ -492,6 +492,10 @@ class ScrapifyApiClient {
     return this.request<any>(`/auctions${query ? `?${query}` : ""}`);
   }
 
+  async getMyAuctions() {
+    return this.request<any>("/my-auctions?per_page=100");
+  }
+
   async getAuction(code: string) {
     return this.request<any>(`/auctions/${code}`);
   }

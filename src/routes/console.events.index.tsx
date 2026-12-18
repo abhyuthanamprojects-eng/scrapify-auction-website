@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -10,14 +10,15 @@ import {
   timeLeft,
   type EventState,
 } from "@/lib/enterprise";
-import { loadEvents } from "@/lib/enterprise-api";
+import { toAuctionEvent } from "@/lib/enterprise-api";
+import { api } from "@/lib/api-client";
 import { Card, PageHead, StateBadge, Table, Pill } from "@/components/console/shell";
 import { useTick } from "@/hooks/use-tick";
 
 export const Route = createFileRoute("/console/events/")({
   staleTime: 0,
   gcTime: 0,
-  loader: () => loadEvents({ mine: "true" }),
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Sourcing Events — Auctions, RFx & Negotiations" },
@@ -51,7 +52,24 @@ function EventsList() {
   useTick(1000);
   const { user } = useAuth();
   const sellerApproved = !user?.vendor || user.vendor.status === "approved";
-  const events = Route.useLoaderData();
+  const [events, setEvents] = useState<ReturnType<typeof toAuctionEvent>[]>([]);
+  const [scope, setScope] = useState<{ organization_linked: boolean; organization_name: string | null }>();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    void api.getMyAuctions().then((response) => {
+      if (!active) return;
+      setEvents((Array.isArray(response.data) ? response.data : []).map(toAuctionEvent));
+      setScope(response.seller_scope);
+    }).catch((error: unknown) => {
+      if (active) setLoadError(error instanceof Error ? error.message : "Unable to load seller events.");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
   const now = Date.now();
   const [group, setGroup] = useState<"all" | EventState>("all");
   const [dir, setDir] = useState<"all" | "forward" | "reverse">("all");
@@ -128,6 +146,15 @@ function EventsList() {
         </div>
       </Card>
 
+      {loading && <p className="mb-4 text-sm text-muted-foreground">Loading seller events…</p>}
+      {loadError && <p role="alert" className="mb-4 text-sm text-destructive">{loadError} <button className="underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
+      {!loading && !loadError && events.length === 0 && scope && (
+        <p className="mb-4 rounded-lg border border-border p-3 text-sm text-muted-foreground">
+          {scope.organization_linked
+            ? `No events are linked to ${scope.organization_name || "your organisation"} or created by this account. Ask your administrator to verify the event owner.`
+            : "Your account has no organisation linked. Ask your administrator to link the correct organisation to see its events."}
+        </p>
+      )}
       <Card title={`${rows.length} event${rows.length === 1 ? "" : "s"}`}>
         <Table
           head={["Event", "Direction / format", "Baseline", "Best price", "Participants", "State", "Closes"]}
