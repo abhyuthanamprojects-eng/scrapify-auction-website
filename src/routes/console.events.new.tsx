@@ -87,7 +87,7 @@ function CreateEventWizard() {
   const [step, setStep] = useState(0);
 
   // Step 1: Purpose
-  const [purpose, setPurpose] = useState("Sell Asset / Scrap Material");
+  const [purpose, setPurpose] = useState("");
   // Step 2: Format & Direction
   const [direction, setDirection] = useState<EventDirection>("forward");
   const [format, setFormat] = useState<EventFormat>("english");
@@ -253,6 +253,7 @@ function CreateEventWizard() {
 
   const checks = useMemo(
     () => [
+      { label: "Event purpose selected", ok: Boolean(purpose) },
       { label: "Valid Title and Sector", ok: title.trim().length > 3 },
       {
         label: "At least one complete lot/BOQ line",
@@ -262,7 +263,7 @@ function CreateEventWizard() {
       { label: "Participants (optional for draft)", ok: true },
       { label: "Commercial Terms Configured", ok: true },
     ],
-    [title, lines, baseline, selectedVendors],
+    [purpose, title, lines, baseline, selectedVendors],
   );
 
   const allValid = checks.every((c) => c.ok);
@@ -531,6 +532,7 @@ function CreateEventWizard() {
                 <button
                   key={p}
                   type="button"
+                  aria-pressed={purpose === p}
                   onClick={() => {
                     setPurpose(p);
                     if (p.startsWith("Sell")) setDirection("forward");

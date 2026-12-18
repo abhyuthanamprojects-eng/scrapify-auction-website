@@ -168,7 +168,7 @@ export async function loadOrders(): Promise<Order[]> {
       due: String(m.due ?? m.due_at ?? ''),
       weightPercent: num(m.weight_percent ?? m.weight),
     })),
-    slips: row.slips ?? [],
+    slips: row.slips ?? (row.weighbridge ? [row.weighbridge] : []),
     gatePasses: row.gate_passes ?? [],
     invoices: row.invoices ?? [],
   }));

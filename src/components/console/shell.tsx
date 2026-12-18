@@ -38,6 +38,10 @@ const NAV = [
   { to: "/console/audit", label: "SOC2 Audit Trail", Icon: ScrollText },
 ];
 
+const SELLER_NAV = NAV.filter(({ to }) =>
+  ["/console", "/console/events", "/console/orders", "/console/disputes"].includes(to),
+);
+
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
@@ -115,7 +119,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           </Link>
 
           <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
-            {NAV.filter(({ to }) => ["/console", "/console/events", "/console/orders", "/console/disputes"].some((path) => to === path)).map(({ to, label, Icon, exact }) => {
+            {SELLER_NAV.map(({ to, label, Icon, exact }) => {
               const active = exact ? pathname === to : pathname.startsWith(to);
               return (
                 <Link
@@ -281,7 +285,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
           {/* Bottom Mobile Tab Bar */}
           <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/95 backdrop-blur lg:hidden">
-            {NAV.slice(0, 5).map(({ to, label, Icon, exact }) => {
+            {SELLER_NAV.map(({ to, label, Icon, exact }) => {
               const active = exact ? pathname === to : pathname.startsWith(to);
               return (
                 <Link

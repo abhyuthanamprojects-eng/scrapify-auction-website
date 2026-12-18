@@ -44,6 +44,10 @@ function OrdersPage() {
       o.vendorName.toLowerCase().includes(search.toLowerCase());
     return matchesType && matchesSearch;
   });
+  const gatePassCount = orders.reduce((sum, order) => sum + order.gatePasses.length, 0);
+  const slips = orders.flatMap((order) => order.slips);
+  const matchedSlips = slips.filter((slip: Record<string, any>) => slip.status === "matched").length;
+  const matchRate = orders.length === 0 ? "0%" : slips.length ? `${Math.round(matchedSlips / slips.length * 100)}%` : "—";
 
   return (
     <>
@@ -66,9 +70,9 @@ function OrdersPage() {
       {/* KPI Cards */}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Active Orders" value={String(orders.length)} hint="Across all categories" />
-        <Kpi label="Total Contract Value" value={cr(orders.reduce((s, o) => s + o.totalValue, 0))} delta="+14.2%" hint="YTD execution" />
-        <Kpi label="Gate Passes Issued" value="12 Valid" hint="Yard entry clearance" />
-        <Kpi label="Weighbridge Matched" value="99.4%" delta="Zero dispute" hint="Gross - Tare verified" />
+        <Kpi label="Total Contract Value" value={cr(orders.reduce((s, o) => s + o.totalValue, 0))} hint="Your orders" />
+        <Kpi label="Gate Passes Issued" value={String(gatePassCount)} hint="Your order gate passes" />
+        <Kpi label="Weighbridge Matched" value={matchRate} hint="Exact declared and actual weight matches" />
       </div>
 
       {/* Filters Bar */}
@@ -103,7 +107,7 @@ function OrdersPage() {
         <Table head={["Order #", "Type", "Event & Vendor", "Value + GST", "Milestones", "Status", "Actions"]}>
           {filteredOrders.map((o) => {
             const completedCount = o.milestones.filter((m) => m.status === "completed").length;
-            const progressPct = Math.round((completedCount / o.milestones.length) * 100);
+            const progressPct = o.milestones.length ? Math.round((completedCount / o.milestones.length) * 100) : 0;
 
             return (
               <tr key={o.id} className="hover:bg-muted/30 transition-colors">
