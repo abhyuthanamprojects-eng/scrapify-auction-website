@@ -15,6 +15,8 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+.env
+.env.*
 !.env.example
 !.env.*.example
 audit-reports/
@@ -34,6 +36,7 @@ audit-reports/
 *.sw?
 branch_structure.json
 config.bat
+.vscode/tasks.json
 init
 init.js
 api.js
