@@ -230,7 +230,9 @@ export default {
         const normalized = await normalizeCatastrophicSsrResponse(rawResponse);
         response = finalizeResponse(normalized, canUseEdgeCache, canUseEdgeCache ? "MISS" : undefined);
       }
-      if (cacheKey && edgeCache && response.status === 200) {
+      // A HEAD response has no representation body and must never populate
+      // the shared GET cache (including background revalidation).
+      if (request.method === "GET" && cacheKey && edgeCache && response.status === 200) {
         await edgeCache.put(cacheKey, buildEdgeCacheEntry(response.clone()));
       }
       return response;
@@ -244,11 +246,13 @@ export default {
         if (isStale) {
           const execCtx = ctx as ExecutionContextLike | undefined;
           if (typeof execCtx?.waitUntil === "function") {
-            execCtx.waitUntil(refreshOriginResponse().catch(() => null));
+            if (request.method === "GET") execCtx.waitUntil(refreshOriginResponse().catch(() => null));
           }
-          return finalizeResponse(cached, true, "STALE");
+          const response = finalizeResponse(cached, true, "STALE");
+          return request.method === "HEAD" ? new Response(null, response) : response;
         }
-        return finalizeResponse(cached, true, "HIT");
+        const response = finalizeResponse(cached, true, "HIT");
+        return request.method === "HEAD" ? new Response(null, response) : response;
       }
     }
 

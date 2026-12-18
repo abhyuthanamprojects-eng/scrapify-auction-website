@@ -1381,7 +1381,7 @@ function Step3({
         gstFile: gstFile!.name,
         panFile: panFile!.name,
         chequeFile: chequeFile!.name,
-        licenseFile: licenseFile!.name,
+        licenseFile: licenseFile?.name,
         materialInterest: materials,
         termsAccepted: terms,
         completed: { ...state.completed, 3: true },
