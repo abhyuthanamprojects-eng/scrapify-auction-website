@@ -152,19 +152,20 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         {/* Main Content Area */}
         <div className="min-w-0 flex-1">
           {/* Header */}
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-card/90 px-4 backdrop-blur sm:px-6">
+          <header className="sticky top-0 z-30 flex min-h-16 min-w-0 flex-wrap items-center gap-2 border-b border-border bg-card/90 px-3 py-2 backdrop-blur sm:gap-3 sm:px-6">
             <button
               onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 rounded-full bg-muted px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/80"
+              aria-label="Search events, vendors and orders"
+              className="flex shrink-0 items-center gap-2 rounded-full bg-muted px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/80"
             >
               <Search className="h-4 w-4" />
-              <span className="w-40 text-left sm:w-64">Search events, vendors, orders...</span>
+              <span className="hidden text-left md:block md:w-40 xl:w-64">Search events, vendors, orders...</span>
               <kbd className="hidden rounded bg-background px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground sm:inline-block">
                 ⌘K
               </kbd>
             </button>
 
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {sellerPending ? (
                 <span
                   title="Auction creation unlocks after profile approval"
@@ -208,12 +209,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               </div>
 
               {/* User Profile Pill */}
-              <div className="hidden items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm sm:flex bg-muted/30">
+              <div className="hidden min-w-0 items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm lg:flex bg-muted/30">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-[color:var(--navy)] text-[11px] font-bold text-white">
                   {(user?.name || user?.email || "U").slice(0, 2).toUpperCase()}
                 </span>
-                <span className="font-medium text-xs">{user?.name || user?.email || "Signed-in user"}</span>
-                <span className="text-[11px] text-muted-foreground">Seller workspace</span>
+                <span className="max-w-36 truncate font-medium text-xs">{user?.name || user?.email || "Signed-in user"}</span>
+                <span className="hidden text-[11px] text-muted-foreground xl:inline">Seller workspace</span>
               </div>
               <button onClick={signOut} className="rounded-full border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted" aria-label="Log out">
                 Log out
@@ -281,7 +282,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               <b>Your profile is under review.</b> Our team normally completes verification within 24–48 hours. You can browse your workspace, but auction creation and other protected actions remain locked until approval.
             </div>
           )}
-          <main className="px-4 py-6 pb-24 sm:px-6 lg:pb-10">{children}</main>
+          <main className="min-w-0 px-3 py-6 pb-24 sm:px-6 lg:pb-10">{children}</main>
 
           {/* Bottom Mobile Tab Bar */}
           <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/95 backdrop-blur lg:hidden">
@@ -372,7 +373,7 @@ export function Kpi({
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-2 font-display text-2xl font-bold">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        {delta && <span className="font-semibold text-[color:var(--success)]">{delta} </span>}
+        {delta && <span className="font-semibold text-green-800 dark:text-green-300">{delta} </span>}
         {hint}
       </p>
     </div>
@@ -389,7 +390,7 @@ const STATE_STYLE: Record<EventState, string> = {
   closed: "bg-muted text-muted-foreground",
   evaluation: "bg-[color:var(--accent-blue)]/12 text-[color:var(--accent-blue)]",
   approval: "bg-[color:var(--gold-soft)]/25 text-[color:var(--auction)]",
-  awarded: "bg-[color:var(--success)]/15 text-[color:var(--success)]",
+  awarded: "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200",
   cancelled: "bg-destructive/12 text-destructive",
 };
 
@@ -413,7 +414,7 @@ export function Pill({
 }) {
   const tones = {
     muted: "bg-muted text-muted-foreground",
-    good: "bg-[color:var(--success)]/15 text-[color:var(--success)]",
+    good: "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200",
     warn: "bg-[color:var(--gold-soft)]/25 text-[color:var(--auction)]",
     bad: "bg-destructive/12 text-destructive",
   } as const;
@@ -428,7 +429,7 @@ export function Pill({
 
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <div className="-mx-5 overflow-x-auto px-5">
+    <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable data table">
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">

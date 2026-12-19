@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/access-denied")({
+  head: () => ({ meta: [{ title: "Access Denied — Scrapify Auctions" }] }),
   component: AccessDeniedPage,
 });
 

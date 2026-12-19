@@ -294,8 +294,9 @@ function CreateEventWizard() {
         }
         return null;
       case 7:
-        if (!Number(baseline)) return "Please set a reserve / target baseline price.";
-        if (!Number(increment)) return "Please set a bid increment.";
+        if (!Number.isFinite(Number(baseline)) || Number(baseline) <= 0) return "Reserve / target baseline must be greater than zero.";
+        if (!Number.isFinite(Number(increment)) || Number(increment) <= 0) return "Bid increment must be greater than zero.";
+        if (emdRequired && (!Number.isFinite(Number(emdAmount)) || Number(emdAmount) <= 0)) return "Enter an EMD amount greater than zero.";
         return null;
       case 8: {
         const s1 = new Date(startTime);
@@ -303,8 +304,9 @@ function CreateEventWizard() {
         if (Number.isNaN(s1.getTime()) || Number.isNaN(e1.getTime())) return "Please set valid start and end times.";
         if (e1 <= s1) return "End time must be after start time.";
         if (s1.getTime() < Date.now()) return "Start time cannot be in the past.";
-        if (!Number(initialSlotMins) || !Number(continuationSlotMins)) return "Slot durations must be greater than zero.";
-        if (!Number(maximumDurationMins)) return "Please set the maximum auction duration.";
+        if (![initialSlotMins, continuationSlotMins].every(v => Number.isInteger(Number(v)) && Number(v) > 0)) return "Slot durations must be positive whole minutes.";
+        if (!Number.isInteger(Number(maximumDurationMins)) || Number(maximumDurationMins) < 1 || Number(maximumDurationMins) > 120) return "Maximum auction duration must be between 1 and 120 minutes.";
+        if ((e1.getTime() - s1.getTime()) / 60000 > Number(maximumDurationMins)) return "Schedule exceeds the maximum auction duration.";
         return null;
       }
       default:
@@ -324,6 +326,15 @@ function CreateEventWizard() {
 
   const handleSave = async (action: "draft" | "submit") => {
     if (saving || !allValid) return;
+    for (let index = 0; index <= 10; index++) {
+      if (action === "draft" && index === 4) continue;
+      const error = validateStep(index);
+      if (error) {
+        setStep(index);
+        setStepError(error);
+        return;
+      }
+    }
     setSaving(action);
     setSaveError(null);
     try {
