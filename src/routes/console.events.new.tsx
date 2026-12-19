@@ -168,9 +168,8 @@ function CreateEventWizard() {
   const [proxyBidAllowed, setProxyBidAllowed] = useState(true);
   // Step 11: Award
   const [fallbackEnabled, setFallbackEnabled] = useState(true);
-  const [published, setPublished] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
   const [createdAuctionCode, setCreatedAuctionCode] = useState<string | null>(null);
   useEffect(() => {
     if (!category && categories[0]) setCategory(categories[0]);
@@ -257,13 +256,14 @@ function CreateEventWizard() {
       { label: "Valid Title and Sector", ok: title.trim().length > 3 },
       {
         label: "At least one complete lot/BOQ line",
-        ok: lines.some((l) => l.description && l.quantity),
+        ok: Boolean(templateFile && templateInfo?.id && !templateConfirmed) ||
+          lines.some((l) => l.description.trim() && Number(l.quantity) > 0),
       },
       { label: "Reserve / Target Baseline", ok: Number(baseline) > 0 },
       { label: "Participants (optional for draft)", ok: true },
       { label: "Commercial Terms Configured", ok: true },
     ],
-    [purpose, title, lines, baseline, selectedVendors],
+    [purpose, title, lines, baseline, templateFile, templateInfo, templateConfirmed],
   );
 
   const allValid = checks.every((c) => c.ok);
@@ -322,10 +322,10 @@ function CreateEventWizard() {
     setStep(step + 1);
   };
 
-  const handlePublish = async () => {
-    if (publishing || !allValid) return;
-    setPublishing(true);
-    setPublishError(null);
+  const handleSave = async (action: "draft" | "submit") => {
+    if (saving || !allValid) return;
+    setSaving(action);
+    setSaveError(null);
     try {
       const start = new Date(startTime);
       const end = new Date(endTime);
@@ -466,6 +466,10 @@ function CreateEventWizard() {
         continuation_mode: "MANUAL_ADMIN",
         fallback_allowed: fallbackEnabled,
       });
+      if (action === "draft") {
+        await navigate({ to: "/console/events/$id", params: { id: code } });
+        return;
+      }
       if (selectedVendors.length) {
         await Promise.all(
           selectedVendors.map((vendorId) => {
@@ -483,12 +487,11 @@ function CreateEventWizard() {
       // Creation starts as a draft; submit only after all configuration,
       // material-list, document, and invitation work has succeeded.
       await api.submitAuction(code);
-      setPublished(true);
-      navigate({ to: "/console/events" });
+      await navigate({ to: "/console/events" });
     } catch (error) {
-      setPublishError(error instanceof Error ? error.message : "Event could not be created.");
+      setSaveError(error instanceof Error ? error.message : "Event could not be saved.");
     } finally {
-      setPublishing(false);
+      setSaving(null);
     }
   };
 
@@ -815,7 +818,7 @@ function CreateEventWizard() {
                       <span>
                         The template will be validated and imported after the auction draft is
                         created at the final step. Continue filling in the remaining wizard steps,
-                        and the template file will be uploaded when you publish.
+                        and the template file will be uploaded when you save or submit.
                       </span>
                     </div>
                   )}
@@ -1448,7 +1451,7 @@ function CreateEventWizard() {
 
         {step === 11 && (
           <Card
-            title="Step 12 — Final Review & Publish"
+            title="Step 12 — Final Review"
             desc="Verify all event configuration parameters before live broadcast"
           >
             <div className="space-y-4 text-xs">
@@ -1522,13 +1525,13 @@ function CreateEventWizard() {
                 ) && (
                   <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-2.5 text-xs text-amber-800 dark:text-amber-200">
                     <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                    <span>Required documents are missing. Go back to Step 5 to upload them before publishing.</span>
+                    <span>Required documents are missing. Go back to Step 5 to upload them before submitting.</span>
                   </div>
                 )}
               </div>
 
               <div className="rounded-xl border border-border p-4 bg-card">
-                <div className="font-bold text-foreground mb-2">Pre-Publish Validation:</div>
+                <div className="font-bold text-foreground mb-2">Event checks</div>
                 {checks.map((c, i) => (
                   <div key={i} className="flex items-center justify-between py-1">
                     <span className="text-muted-foreground">{c.label}</span>
@@ -1544,10 +1547,11 @@ function CreateEventWizard() {
       </div>
 
       {/* Wizard Action Footer */}
-      <div className="relative flex items-center justify-between border-t border-border pt-4">
+      <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         {step > 0 ? (
           <button
             type="button"
+            disabled={!!saving}
             onClick={() => { setStepError(null); setStep(step - 1); }}
             className="inline-flex items-center gap-1 rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted"
           >
@@ -1572,23 +1576,32 @@ function CreateEventWizard() {
           </button>
         ) : (
           <div className="flex flex-col items-end gap-2">
-          {publishError && <p role="alert" className="text-sm text-destructive">{publishError}</p>}
-          {createdAuctionCode && publishError && (
+          <p className="text-sm text-muted-foreground">Saving a draft sends no invitations or approval request.</p>
+          {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+          {createdAuctionCode && saveError && (
             <Link to="/console/events/$id" params={{ id: createdAuctionCode }} className="text-sm underline">
               Open saved draft {createdAuctionCode}
             </Link>
           )}
-          <button
-            type="button"
-            onClick={handlePublish}
-            disabled={!allValid || published || publishing}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--success)] px-8 py-2.5 text-sm font-bold text-white shadow-lg hover:brightness-110"
-          >
-            <Check className="h-4 w-4" />
-            {published || publishing
-                ? "Publishing Event..."
-                : "Publish Sourcing Event"}
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => handleSave("draft")}
+              disabled={!allValid || !!saving}
+              className="rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted disabled:opacity-50"
+            >
+              {saving === "draft" ? "Saving…" : "Save Draft"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave("submit")}
+              disabled={!allValid || !!saving || !!validateStep(4)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--success)] px-6 py-2.5 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50"
+            >
+              <Check className="h-4 w-4" />
+              {saving === "submit" ? "Submitting…" : "Submit for Approval"}
+            </button>
+          </div>
           </div>
         )}
       </div>

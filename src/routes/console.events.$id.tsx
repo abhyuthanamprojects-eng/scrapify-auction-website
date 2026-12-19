@@ -117,10 +117,10 @@ function EventWorkspace() {
       />
       {event.state === "draft" && (
         <div className="mb-4 rounded-xl border p-4">
-          <p className="mb-2 text-sm">This event is saved as a draft. Complete verification before submitting it for approval.</p>
+          <p className="mb-2 text-sm">This event is saved as a draft. Submit it for approval when you're ready.</p>
           {submitError && <p role="alert" className="mb-2 text-sm text-destructive">{submitError}</p>}
           <button disabled={submitting} onClick={() => void resumeSubmission()} className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">
-            {submitting ? "Submitting…" : "Submit saved draft"}
+            {submitting ? "Submitting…" : "Submit for Approval"}
           </button>
           <Link to="/business-verification" className="ml-4 text-sm underline">Business verification</Link>
         </div>
