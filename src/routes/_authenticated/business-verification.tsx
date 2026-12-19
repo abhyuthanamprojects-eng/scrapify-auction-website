@@ -19,6 +19,7 @@ function BusinessVerificationPage() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [identityLoading, setIdentityLoading] = useState(false);
+  const [gstLoading, setGstLoading] = useState(false);
 
   const load = () =>
     api
@@ -26,6 +27,7 @@ function BusinessVerificationPage() {
       .then((r) => {
         const data = r.data ?? r;
         setStatus(data);
+        if (data.gstin) setGstin(data.gstin);
         if (data.identity_verification) {
           setIdentityStatus(data.identity_verification);
         }
@@ -136,6 +138,12 @@ function BusinessVerificationPage() {
 
   const submitGstin = async (e: FormEvent) => {
     e.preventDefault();
+    await verifyGstin();
+  };
+
+  const verifyGstin = async () => {
+    setGstLoading(true);
+    setMessage("");
     try {
       const r = await api.verifyGstin(gstin, name);
       setStatus(r.data ?? r);
@@ -144,6 +152,19 @@ function BusinessVerificationPage() {
       setMessage(
         e instanceof Error ? e.message : "GSTIN verification failed.",
       );
+      load();
+    } finally {
+      setGstLoading(false);
+    }
+  };
+
+  const requestReverification = async () => {
+    try {
+      const r = await api.requestBusinessReverification();
+      setStatus(r.data ?? r);
+      setMessage("Reverification requested. Retry GST verification or contact support if the provider remains unavailable.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not request reverification.");
     }
   };
 
@@ -196,6 +217,15 @@ function BusinessVerificationPage() {
             <p className="mt-2 text-sm">
               Status: <b>{status.gstin_status ?? "NOT_STARTED"}</b>
             </p>
+            {status.gstin_status === "GSTIN_PENDING" && (
+              <div role="status" className="mt-3 rounded-md border p-3 text-sm">
+                <p>GST verification is pending{status.last_error_code ? ` (${status.last_error_code})` : ""}. Retry the provider check or request reverification.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button type="button" disabled={gstLoading || !gstin} onClick={() => void verifyGstin()}>Retry</Button>
+                  <Button type="button" variant="outline" onClick={() => void requestReverification()}>Request Reverification</Button>
+                </div>
+              </div>
+            )}
             <form onSubmit={submitGstin} className="mt-4 space-y-3">
               <Input
                 value={gstin}
@@ -209,7 +239,7 @@ function BusinessVerificationPage() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Business name (optional)"
               />
-              <Button type="submit">Verify GSTIN</Button>
+              <Button type="submit" disabled={gstLoading}>{gstLoading ? "Verifying…" : "Verify GSTIN"}</Button>
             </form>
           </section>
 

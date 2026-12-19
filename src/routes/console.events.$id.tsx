@@ -82,6 +82,21 @@ export const Route = createFileRoute("/console/events/$id")({
 function EventWorkspace() {
   const { event } = Route.useLoaderData();
   const [tab, setTab] = useState<Tab>(event.state === "live" ? "monitor" : "overview");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  async function resumeSubmission() {
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      await api.submitAuction(event.id);
+      window.location.assign("/console/events");
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Unable to submit this draft.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <>
@@ -100,6 +115,16 @@ function EventWorkspace() {
           </>
         }
       />
+      {event.state === "draft" && (
+        <div className="mb-4 rounded-xl border p-4">
+          <p className="mb-2 text-sm">This event is saved as a draft. Complete verification before submitting it for approval.</p>
+          {submitError && <p role="alert" className="mb-2 text-sm text-destructive">{submitError}</p>}
+          <button disabled={submitting} onClick={() => void resumeSubmission()} className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">
+            {submitting ? "Submitting…" : "Submit saved draft"}
+          </button>
+          <Link to="/business-verification" className="ml-4 text-sm underline">Business verification</Link>
+        </div>
+      )}
 
       {/* Tabs Bar */}
       <div className="mb-4 flex flex-wrap gap-1.5 border-b border-border pb-3">

@@ -1571,6 +1571,13 @@ function CreateEventWizard() {
             Continue <ChevronRight className="h-4 w-4" />
           </button>
         ) : (
+          <div className="flex flex-col items-end gap-2">
+          {publishError && <p role="alert" className="text-sm text-destructive">{publishError}</p>}
+          {createdAuctionCode && publishError && (
+            <Link to="/console/events/$id" params={{ id: createdAuctionCode }} className="text-sm underline">
+              Open saved draft {createdAuctionCode}
+            </Link>
+          )}
           <button
             type="button"
             onClick={handlePublish}
@@ -1578,12 +1585,11 @@ function CreateEventWizard() {
             className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--success)] px-8 py-2.5 text-sm font-bold text-white shadow-lg hover:brightness-110"
           >
             <Check className="h-4 w-4" />
-            {publishError
-              ? publishError
-              : published || publishing
+            {published || publishing
                 ? "Publishing Event..."
                 : "Publish Sourcing Event"}
           </button>
+          </div>
         )}
       </div>
     </div>
