@@ -48,6 +48,19 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number];
 
+const TAB_LABELS: Record<Tab, string> = {
+  overview: "Overview",
+  lots: "Lots",
+  participants: "Participants",
+  rfx: "RFx Builder",
+  clarifications: "Clarifications",
+  inspection: "Inspection",
+  monitor: "Live Monitor",
+  evaluation: "Evaluation",
+  award: "Award",
+  audit: "Audit Trail",
+};
+
 export const Route = createFileRoute("/console/events/$id")({
   loader: async ({ params }) => {
     const [event, meResponse] = await Promise.all([loadEvent(params.id), api.me()]);
@@ -132,11 +145,11 @@ function EventWorkspace() {
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider capitalize transition-colors ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wider transition-colors ${
               tab === t ? "bg-[color:var(--navy)] text-white shadow-sm" : "text-muted-foreground hover:bg-muted"
             }`}
           >
-            {t.replace("rfx", "RFx Builder")}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
