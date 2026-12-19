@@ -108,7 +108,9 @@ export function toLot(row: ApiAuction): Lot {
     category,
     seller: String(row.company ?? ''),
     location: String(row.location ?? row.plant ?? row.warehouse ?? ''),
-    weight: [row.quantity, row.uom].filter(Boolean).join(' ') || 'Not specified',
+    weight: String(row.quantity ?? '').includes(String(row.uom ?? ''))
+      ? (String(row.quantity ?? '') || 'Not specified')
+      : ([row.quantity, row.uom].filter(Boolean).join(' ') || 'Not specified'),
     condition: String(row.material_type ?? 'As specified'),
     currentBid: numeric(row.current_highest_inr ?? row.starting_price_inr),
     bidders: numeric(row.bidders),
@@ -134,7 +136,9 @@ export function toLot(row: ApiAuction): Lot {
       return {
         no: String(item.code ?? item.id ?? index + 1),
         description: String(item.name ?? ''),
-        quantity: [item.quantity, item.uom].filter(Boolean).join(' '),
+        quantity: String(item.quantity ?? '').includes(String(item.uom ?? ''))
+          ? (String(item.quantity ?? '') || '')
+          : ([item.quantity, item.uom].filter(Boolean).join(' ')),
         startPrice: numeric(item.reserve_price_inr ?? item.current_bid_inr),
       };
     }),
