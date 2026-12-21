@@ -13,7 +13,7 @@ const searchSchema = z.object({
 });
 
 export const Route = createFileRoute("/auth")({
-  beforeLoad: () => redirectIfAuthenticated(),
+  beforeLoad: ({ location }) => location.hash.includes("reset_token=") ? undefined : redirectIfAuthenticated(),
   validateSearch: (s) => searchSchema.parse(s),
   head: () => ({
     meta: [
@@ -43,7 +43,7 @@ const isStrongPassword = (value: string) =>
 
 function AuthPage() {
   const navigate = useNavigate();
-  const search = Route.useSearch();
+  const search = Route.useSearch() as z.infer<typeof searchSchema>;
   const [mode, setMode] = useState<"signin" | "signup">(search.mode ?? "signin");
   const [role, setRole] = useState<Role>(search.role ?? "buyer");
   const [fullName, setFullName] = useState("");
@@ -57,6 +57,11 @@ function AuthPage() {
   const [otpDestination, setOtpDestination] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetPanel, setResetPanel] = useState<"request" | "reset" | null>(null);
+
+  useEffect(() => {
+    if (window.location.hash.includes("reset_token=")) setResetPanel("reset");
+  }, []);
 
   const workspaceFor = (user: any) => {
     const role = String(user?.role ?? user?.roles?.[0] ?? "").toLowerCase();
@@ -100,6 +105,7 @@ function AuthPage() {
   };
 
   useEffect(() => {
+    if (window.location.hash.includes("reset_token=")) return;
     const token = api.getToken();
     if (!token) return;
 
@@ -224,6 +230,12 @@ function AuthPage() {
         </Link>
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur">
+          {resetPanel ? (
+            <PasswordResetPanel
+              initialReset={resetPanel === "reset"}
+              onBack={() => { setResetPanel(null); setPassword(""); setError(null); }}
+            />
+          ) : <>
           <h1 className="font-display text-2xl font-extrabold">
             {mode === "signin" ? `${role === "buyer" ? "Buyer" : "Seller"} Sign In` : "Create your account"}
           </h1>
@@ -280,7 +292,10 @@ function AuthPage() {
                 </div>
                 <Field label={loginMethod === "email" ? "Email" : "Mobile"} type={loginMethod === "email" ? "email" : "tel"} value={loginMethod === "email" ? email : phone} onChange={loginMethod === "email" ? setEmail : setPhone} required maxLength={loginMethod === "email" ? 254 : 13} inputMode={loginMethod === "email" ? "email" : "tel"} />
                 {loginMode === "password" ? (
-                  <Field label="Password" type="password" value={password} onChange={setPassword} required />
+                  <>
+                    <Field label="Password" type="password" value={password} onChange={setPassword} required />
+                    <button type="button" className="text-sm text-[color:var(--auction-bright)] hover:underline" onClick={() => setResetPanel("request")}>Forgot password?</button>
+                  </>
                 ) : (
                   <p className="text-xs text-white/75">We’ll send a one-time code to the selected email or mobile number.</p>
                 )}
@@ -336,6 +351,7 @@ function AuthPage() {
               </a>
             </div>
           )}
+          </>}
         </div>
       </main>
     </div>
@@ -378,4 +394,64 @@ function Field({
       />
     </label>
   );
+}
+
+function PasswordResetPanel({ initialReset, onBack }: { initialReset: boolean; onBack: () => void }) {
+  const [details, setDetails] = useState({ email: "", token: "" });
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [complete, setComplete] = useState(false);
+
+  useEffect(() => {
+    if (!initialReset) return;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get("reset_token");
+    if (token) {
+      setDetails({ email: params.get("email") ?? "", token });
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, [initialReset]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (!isEmail(details.email)) { setError("Enter a valid email address."); return; }
+    if (initialReset && (!details.token || !isStrongPassword(password) || !/[a-z]/.test(password) || password !== confirmation)) {
+      setError("Use 8+ characters with upper and lowercase letters, a number and a symbol. Passwords must match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = initialReset
+        ? await api.resetPassword(details.email, details.token, password, confirmation)
+        : await api.requestPasswordReset(details.email);
+      setMessage(result.message);
+      setComplete(true);
+      setPassword("");
+      setConfirmation("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  return <>
+    <h1 className="font-display text-2xl font-extrabold">{initialReset ? "Reset password" : "Forgot password"}</h1>
+    {complete ? <p role="status" className="mt-3 text-sm text-white/80">{message}</p> : (
+      <form onSubmit={submit} className="mt-5 space-y-3">
+        {!initialReset && <Field label="Account email" type="email" value={details.email} onChange={(email) => setDetails({ ...details, email })} required maxLength={254} />}
+        {initialReset && <>
+          <Field label="New password" type="password" value={password} onChange={setPassword} required minLength={8} />
+          <Field label="Confirm password" type="password" value={confirmation} onChange={setConfirmation} required minLength={8} />
+        </>}
+        {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+        <button disabled={busy} className="w-full rounded-full bg-[color:var(--auction)] px-4 py-2.5 text-sm font-semibold disabled:opacity-60">
+          {busy ? "Please wait…" : initialReset ? "Reset password" : "Email reset link"}
+        </button>
+      </form>
+    )}
+    <button type="button" onClick={onBack} className="mt-4 text-sm text-[color:var(--auction-bright)] hover:underline">Back to sign in</button>
+  </>;
 }

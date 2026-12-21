@@ -155,6 +155,18 @@ class ScrapifyApiClient {
   }
 
   /* ---------------- Auth ---------------- */
+  async requestPasswordReset(email: string) {
+    return this.request<{ message: string }>("/auth/forgot-password", {
+      method: "POST", body: JSON.stringify({ email }),
+    });
+  }
+
+  async resetPassword(email: string, token: string, password: string, password_confirmation: string) {
+    return this.request<{ message: string }>("/auth/reset-password", {
+      method: "POST", body: JSON.stringify({ email, token, password, password_confirmation }),
+    });
+  }
+
   async login(identifier: string, password: string, loginContext?: "buyer" | "seller") {
     const res = await this.request<any>("/auth/login", {
       method: "POST",
