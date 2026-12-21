@@ -20,6 +20,7 @@ export type Lot = {
   status: 'live' | 'upcoming' | 'ended';
   image: string;
   emd: number;
+  emdRequired: boolean;
   increment: number;
   reserve: number;
   auctionType: 'forward' | 'reverse';
@@ -119,6 +120,7 @@ export function toLot(row: ApiAuction): Lot {
     status: lotStatus,
     image: imageFor(category, row.photos, row.image_url ?? row.cover_image_url ?? row.thumbnail_url),
     emd: numeric(row.emd_amount_inr),
+    emdRequired: row.emd_required !== false,
     increment: numeric(row.bid_increment_inr),
     reserve: numeric(row.reserve_price_inr),
     auctionType: row.direction === 'reverse' ? 'reverse' : 'forward',
