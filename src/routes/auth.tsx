@@ -438,7 +438,13 @@ function PasswordResetPanel({ initialReset, onBack }: { initialReset: boolean; o
   }
 
   return <>
-    <h1 className="font-display text-2xl font-extrabold">{initialReset ? "Reset password" : "Forgot password"}</h1>
+    <div className="mb-5 text-center">
+      <div className="mx-auto mb-3 flex max-w-60 justify-center rounded-2xl bg-[color:var(--navy)]/50">
+        <img src="/password-lock.png" width="240" height="150" alt="" className="h-auto max-w-full" />
+      </div>
+      <h1 className="font-display text-2xl font-extrabold">{initialReset ? "Reset password" : "Forgot your password?"}</h1>
+      <p className="mt-2 text-sm text-white/70">{initialReset ? "Choose a new password for your account." : "Enter your account email and we’ll send you a secure reset link."}</p>
+    </div>
     {complete ? <p role="status" className="mt-3 text-sm text-white/80">{message}</p> : (
       <form onSubmit={submit} className="mt-5 space-y-3">
         {!initialReset && <Field label="Account email" type="email" value={details.email} onChange={(email) => setDetails({ ...details, email })} required maxLength={254} />}
