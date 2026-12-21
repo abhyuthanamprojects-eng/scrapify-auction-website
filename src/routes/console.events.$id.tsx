@@ -164,13 +164,13 @@ function Overview({ event }: { event: AuctionEvent }) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label={isReverse ? "Current L1 Best Offer" : "Current Highest H1 Bid"}
-          value={inr(event.value)}
-          delta={isReverse ? "11.2% Under Budget" : "+10.8% Over Reserve"}
-          hint="Live stream updated"
+          value={event.bids.length ? inr(event.value) : "No bids"}
+          delta={bidVariance(event)}
+          hint={event.bids.length ? "Current accepted bid" : "Starting price shown below"}
         />
-        <Kpi label={isReverse ? "Target / Budget Ceiling" : "Reserve Baseline"} value={cr(event.baseline)} hint="Commercial threshold" />
+        <Kpi label={isReverse ? "Target / Budget Ceiling" : "Reserve Baseline"} value={inr(event.baseline)} hint={`Starting price ${inr(event.startingPrice ?? event.baseline)}`} />
         <Kpi label="Active Bidders" value={`${event.participants.filter((p) => p.accepted).length} of ${event.participants.length}`} hint="EMD qualified" />
-        <Kpi label="Closes In" value={timeLeft(event.endAt)} hint="Anti-sniping (+3m) active" />
+        <Kpi label="Closes In" value={timeLeft(event.endAt)} hint="Scheduled end" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -427,6 +427,13 @@ function Inspection({ event }: { event: AuctionEvent }) {
   );
 }
 
+function bidVariance(event: AuctionEvent) {
+  if (!event.bids.length || !Number.isFinite(event.baseline) || event.baseline <= 0) return undefined;
+  const best = (event.direction === "reverse" ? Math.min : Math.max)(...event.bids.map(b => b.amount));
+  const percent = (best - event.baseline) / event.baseline * 100;
+  return `${percent > 0 ? "+" : ""}${percent.toFixed(2)}% vs ${event.direction === "reverse" ? "target" : "reserve"}`;
+}
+
 function Monitor({ event }: { event: AuctionEvent }) {
   useTick(1000);
   const isReverse = event.direction === "reverse";
@@ -436,13 +443,13 @@ function Monitor({ event }: { event: AuctionEvent }) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label={isReverse ? "Current L1 Price" : "Current Highest H1 Bid"}
-          value={inr(event.value)}
-          delta={isReverse ? "-11.2% Savings" : "+10.8% Uplift"}
-          hint="Verified bids only"
+          value={event.bids.length ? inr(event.value) : "No bids"}
+          delta={bidVariance(event)}
+          hint="Accepted bids"
         />
-        <Kpi label="Total Bids Logged" value={String(event.bids.length)} hint="Overtime anti-sniping active" />
-        <Kpi label="Active Room Participants" value={String(event.participants.length)} hint="Latency: 18ms" />
-        <Kpi label="Time Left" value={timeLeft(event.endAt)} hint="Auto extends +3m on bid" />
+        <Kpi label="Total Bids Logged" value={String(event.bids.length)} />
+        <Kpi label="Registered Participants" value={String(event.participants.length)} />
+        <Kpi label="Time Left" value={timeLeft(event.endAt)} hint="Scheduled end" />
       </div>
 
       {isReverse && event.landedCost && (

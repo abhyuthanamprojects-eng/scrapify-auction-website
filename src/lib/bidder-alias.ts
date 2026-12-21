@@ -4,3 +4,15 @@ export function bidderAlias(bid: { bidder_alias?: unknown }): string {
     ? bid.bidder_alias.trim()
     : "Participant";
 }
+
+export function bidderDisplay(bid: {
+  is_mine?: unknown;
+  bidder_display_name?: unknown;
+  bidder_alias?: unknown;
+}): string {
+  if (bid.is_mine === true) return "You";
+  if (typeof bid.bidder_display_name === "string" && bid.bidder_display_name.trim()) {
+    return bid.bidder_display_name.trim();
+  }
+  return bidderAlias(bid);
+}
