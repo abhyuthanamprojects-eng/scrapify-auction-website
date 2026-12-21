@@ -13,6 +13,7 @@ import {
 import { SiteHeader } from "@/components/site-header";
 import { getLot, formatINR, type Lot } from "@/lib/auction-data";
 import { api } from "@/lib/api-client";
+import { bidderAlias } from "@/lib/bidder-alias";
 import { ClientRoleGate } from "@/components/client-role-gate";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
@@ -156,8 +157,8 @@ function LiveRoom() {
 
   const board = useMemo(() => {
     const rows = liveBids
-      .map((b, i) => ({
-        alias: `Bidder ${i + 1}`,
+      .map((b) => ({
+        alias: bidderAlias(b),
         amount: Number(b.amount_inr ?? b.amount),
         at: b.at ?? "",
         mine: false,
