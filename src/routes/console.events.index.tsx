@@ -59,16 +59,36 @@ function EventsList() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      void api.getMyAuctions(controller.signal).then((response) => {
+        if (!active) return;
+        setEvents((Array.isArray(response.data) ? response.data : []).map(toAuctionEvent));
+        setScope(response.seller_scope);
+        setLoadError(null);
+      }).catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : "Unable to load seller events.");
+      }).finally(() => {
+        inFlight = false;
+        if (active) setLoading(false);
+      });
+    };
     setLoading(true);
-    setLoadError(null);
-    void api.getMyAuctions().then((response) => {
-      if (!active) return;
-      setEvents((Array.isArray(response.data) ? response.data : []).map(toAuctionEvent));
-      setScope(response.seller_scope);
-    }).catch((error: unknown) => {
-      if (active) setLoadError(error instanceof Error ? error.message : "Unable to load seller events.");
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 30000);
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [attempt]);
   const now = Date.now();
   const [group, setGroup] = useState<"all" | EventState>("all");

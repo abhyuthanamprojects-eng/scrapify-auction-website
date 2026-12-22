@@ -504,20 +504,32 @@ class ScrapifyApiClient {
     return this.request<any>(`/auctions${query ? `?${query}` : ""}`);
   }
 
-  async getMyAuctions() {
-    return this.request<any>("/my-auctions?per_page=100");
+  async getMyAuctions(signal?: AbortSignal) {
+    const first = await this.request<any>("/my-auctions?per_page=100&page=1", { signal });
+    const rows = new Map<string, any>();
+    const add = (data: unknown) => {
+      if (Array.isArray(data)) for (const row of data) rows.set(String(row.code ?? row.id), row);
+    };
+    add(first.data);
+    const lastPage = Number(first.meta?.last_page ?? 1);
+    for (let page = 2; page <= lastPage; page++) {
+      const response = await this.request<any>(`/my-auctions?per_page=100&page=${page}`, { signal });
+      add(response.data);
+    }
+    return { ...first, data: [...rows.values()] };
   }
 
-  async getAuction(code: string) {
-    return this.request<any>(`/auctions/${code}`);
+  async getAuction(code: string, signal?: AbortSignal) {
+    return this.request<any>(`/auctions/${code}`, { signal });
   }
 
   async getAuctionLots(code: string) {
     return this.request<any>(`/auctions/${code}/lots`);
   }
 
-  async getAuctionBids(code: string) {
-    return this.request<any>(`/auctions/${code}/bids`);
+  async getAuctionBids(code: string, signal?: AbortSignal, lot?: string) {
+    const query = lot ? `?lot=${encodeURIComponent(lot)}` : "";
+    return this.request<any>(`/auctions/${code}/bids${query}`, { signal });
   }
 
   async markInterested(code: string, anonKey?: string) {
@@ -648,8 +660,8 @@ class ScrapifyApiClient {
   }
 
   /* ---------------- Live Bidding ---------------- */
-  async getLiveState(code: string) {
-    return this.request<any>(`/auctions/${code}/live-state`);
+  async getLiveState(code: string, signal?: AbortSignal) {
+    return this.request<any>(`/auctions/${code}/live-state`, { signal });
   }
 
   async getAuctionResult(code: string) {

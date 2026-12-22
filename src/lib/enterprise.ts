@@ -73,6 +73,7 @@ export type RFxQuestion = Record<string, any>;
 export type RFxResponse = Record<string, any>;
 export type LandedCostBreakdown = Record<string, any>;
 export type AuctionEvent = {
+  sellerWorkspaceAccess?: boolean;
   id: string;
   title: string;
   category: string;

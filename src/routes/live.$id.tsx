@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Clock,
@@ -13,7 +13,9 @@ import {
 import { SiteHeader } from "@/components/site-header";
 import { getLot, formatINR, type Lot } from "@/lib/auction-data";
 import { api } from "@/lib/api-client";
-import { bidderAlias } from "@/lib/bidder-alias";
+import { bidderDisplay } from "@/lib/bidder-alias";
+import { createLivePoller } from "@/lib/live-polling";
+import { bidLimit, validBid, formatBidTime } from "@/lib/bid-limit";
 import { ClientRoleGate } from "@/components/client-role-gate";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
@@ -77,6 +79,7 @@ function LiveRoom() {
   const [submitting, setSubmitting] = useState(false);
   const [emdConfirmed, setEmdConfirmed] = useState(false);
   const [approved, setApproved] = useState(false);
+  const poller = useRef<ReturnType<typeof createLivePoller> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -98,7 +101,7 @@ function LiveRoom() {
             .filter((value) => value != null)
             .some((value) => String(value) === lot.id),
         );
-        setEmdConfirmed(["confirmed", "success", "paid", "locked"].includes(
+        setEmdConfirmed(!lot.emdRequired || ["confirmed", "success", "paid", "locked"].includes(
           String(row?.status ?? row?.state ?? row?.payment_status ?? "").toLowerCase(),
         ));
       })
@@ -106,29 +109,35 @@ function LiveRoom() {
         if (active) setApproved(false);
       });
     return () => { active = false; };
-  }, [lot.id, state.vendorStatus]);
-
-  const refreshLiveState = async () => {
-    try {
-      const [stateResponse, bidsResponse] = await Promise.all([
-        api.getLiveState(lot.id),
-        api.getAuctionBids(lot.id),
-      ]);
-      const next = stateResponse?.data ?? stateResponse;
-      setLiveState(next);
-      setLiveBids(Array.isArray(bidsResponse?.data) ? bidsResponse.data : []);
-      setStateError("");
-      if (next?.server_time) setServerOffset(new Date(next.server_time).getTime() - Date.now());
-    } catch (cause) {
-      setStateError(cause instanceof Error ? cause.message : "Unable to load live auction state.");
-    }
-  };
+  }, [lot.id, lot.emdRequired, state.vendorStatus]);
 
   useEffect(() => {
-    refreshLiveState();
-    const timer = window.setInterval(refreshLiveState, 5000);
-    return () => window.clearInterval(timer);
-  }, [lot.id]);
+    setLiveState(null);
+    setLiveBids([]);
+    setStateError("");
+    if (!approved || !emdConfirmed) return;
+
+    const current = createLivePoller({
+      load: (signal) => Promise.all([api.getLiveState(lot.id, signal), api.getAuctionBids(lot.id, signal)]),
+      onData: ([stateResponse, bidsResponse]) => {
+        const next = stateResponse?.data ?? stateResponse;
+        setLiveState(next);
+        setLiveBids(Array.isArray(bidsResponse?.data) ? bidsResponse.data : []);
+        setStateError("");
+        if (next?.server_time) setServerOffset(new Date(next.server_time).getTime() - Date.now());
+      },
+      onError: (cause) => {
+        setStateError(cause instanceof Error && cause.name !== "AbortError"
+          ? cause.message : "Live updates timed out. Reconnecting.");
+      },
+    });
+    poller.current = current;
+    void current.refresh();
+    return () => {
+      current.stop();
+      if (poller.current === current) poller.current = null;
+    };
+  }, [lot.id, approved, emdConfirmed]);
 
   const endsAt = liveState?.active_slot?.ends_at
     ? Date.parse(liveState.active_slot.ends_at)
@@ -143,12 +152,19 @@ function LiveRoom() {
     liveState?.direction === "reverse"
       ? liveState?.current_lowest_inr ?? liveState?.current_price_inr
       : liveState?.current_highest_inr ?? liveState?.current_price_inr;
-  const current = currentValue == null ? null : Number(currentValue);
+  const startingValue = liveState?.starting_price_inr;
+  const current = currentValue == null ? (startingValue == null ? null : Number(startingValue)) : Number(currentValue);
 
   const [subLot, setSubLot] = useState("1");
-  const [amount, setAmount] = useState(
-    isReverse ? lot.currentBid - lot.increment : lot.currentBid + lot.increment,
-  );
+  const [editedAmount, setAmount] = useState<number | null>(null);
+  const selectedPart = lot.subLots.find((part) => part.no === subLot);
+  const selectedBids = liveBids.filter((bid) => bid.sub_lot_id === subLot);
+  const selectedPrice = selectedBids.length
+    ? (isReverse ? Math.min : Math.max)(...selectedBids.map((bid) => Number(bid.amount_inr ?? bid.amount)))
+    : null;
+  const limit = bidLimit(isReverse, selectedPart?.startPrice ?? startingValue ?? lot.currentBid,
+    lotType(lot) === "Lot-wise" ? selectedPrice : currentValue == null ? null : Number(currentValue), lot.increment);
+  const amount = editedAmount ?? limit;
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
 
@@ -158,10 +174,10 @@ function LiveRoom() {
   const board = useMemo(() => {
     const rows = liveBids
       .map((b) => ({
-        alias: bidderAlias(b),
+        alias: bidderDisplay(b),
         amount: Number(b.amount_inr ?? b.amount),
         at: b.at ?? "",
-        mine: false,
+        mine: b.is_mine === true,
       }))
       .filter((row) => Number.isFinite(row.amount));
     return rows.sort((a, b) => (isReverse ? a.amount - b.amount : b.amount - a.amount));
@@ -170,12 +186,20 @@ function LiveRoom() {
   const myRank = liveState?.own_rank ?? null;
 
   const validate = () => {
+    if (over || liveState?.status !== "live") {
+      setError("Bidding is closed or paused.");
+      return false;
+    }
+    if (stateError) {
+      setError("Live updates are unavailable. Wait for the room to reconnect before bidding.");
+      return false;
+    }
     if (current == null || !Number.isFinite(current)) {
       setError("Live price is not available from the auction server yet.");
       return false;
     }
-    const min = isReverse ? current - lot.increment : current + lot.increment;
-    if (isReverse ? amount > min : amount < min) {
+    const min = limit;
+    if (!validBid(amount, min, isReverse)) {
       setError(
         `Minimum ${isReverse ? "reduction" : "increment"} is ${formatINR(lot.increment)} — bid ${
           isReverse ? "at or below" : "at or above"
@@ -257,7 +281,7 @@ function LiveRoom() {
                 <Metric label="Bidders" value={liveState ? String(liveState.participant_count ?? liveState.bidders ?? "—") : "—"} />
               </div>
               <p className="mt-3 text-xs text-white/50">
-                Countdown is synced to server time. Bidder identities are masked.
+                Countdown is synced to server time. Your bids are marked You.
               </p>
             </div>
           </div>
@@ -265,7 +289,7 @@ function LiveRoom() {
           <div className="mt-6 card-soft p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Live bid board</h2>
-              <span className="text-xs text-muted-foreground">Aliases only</span>
+              <span className="text-xs text-muted-foreground">Participant companies</span>
             </div>
             <ul className="mt-4 divide-y divide-border">
               {board.length === 0 && (
@@ -274,15 +298,15 @@ function LiveRoom() {
               {board.map((r, i) => (
                 <li
                   key={i}
-                  className={`flex items-center justify-between py-3 text-sm ${
+                  className={`flex flex-wrap items-center justify-between gap-2 py-3 text-sm ${
                     r.mine ? "font-semibold text-[color:var(--auction)]" : ""
                   }`}
                 >
                   <span className="w-10 text-muted-foreground">#{i + 1}</span>
-                  <span className="flex-1">{r.alias}</span>
+                  <span className="min-w-0 flex-1 break-words pr-2">{r.alias}</span>
                   <span className="font-display font-bold">{formatINR(r.amount)}</span>
-                  <span className="w-20 text-right text-xs text-muted-foreground">
-                    {r.at}
+                  <span className="text-right text-xs text-muted-foreground">
+                    {formatBidTime(r.at)}
                   </span>
                 </li>
               ))}
@@ -293,7 +317,11 @@ function LiveRoom() {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="card-soft p-6">
-            {over ? (
+            {!liveState ? (
+              <div className="text-sm text-muted-foreground" role="status">
+                {stateError ? "Waiting for live updates to reconnect." : "Loading live auction state…"}
+              </div>
+            ) : over ? (
               <div className="text-center">
                 <TriangleAlert className="mx-auto h-7 w-7 text-[color:var(--auction)]" />
                 <h2 className="mt-2 font-display text-xl font-extrabold">
@@ -319,7 +347,7 @@ function LiveRoom() {
                     </label>
                     <select
                       value={subLot}
-                      onChange={(e) => setSubLot(e.target.value)}
+                      onChange={(e) => { setSubLot(e.target.value); setAmount(null); }}
                       className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
                     >
                       {parts.map((p) => (
@@ -333,19 +361,20 @@ function LiveRoom() {
 
                 <div className="mt-3 flex items-stretch overflow-hidden rounded-xl border border-border">
                   <button
-                    onClick={() => setAmount((a) => a - lot.increment)}
+                    onClick={() => setAmount(amount - lot.increment)}
                     className="px-4 text-lg font-bold text-muted-foreground hover:bg-muted"
                   >
                     −
                   </button>
                   <input
+                    aria-label="Bid amount"
                     type="number"
                     value={amount}
                     onChange={(e) => setAmount(Number(e.target.value))}
                     className="w-full bg-transparent text-center font-display text-xl font-bold focus:outline-none"
                   />
                   <button
-                    onClick={() => setAmount((a) => a + lot.increment)}
+                    onClick={() => setAmount(amount + lot.increment)}
                     className="px-4 text-lg font-bold text-muted-foreground hover:bg-muted"
                   >
                     +
@@ -376,7 +405,8 @@ function LiveRoom() {
                 {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
 
                 <button
-                  onClick={() => validate() && setConfirm(true)}
+                  onClick={() => { if (validate()) { setAmount(amount); setConfirm(true); } }}
+                  disabled={over || !!stateError || current == null}
                   className="mt-4 w-full rounded-full bg-[color:var(--auction)] px-6 py-3.5 font-display text-base font-bold text-white shadow-[0_10px_30px_-10px_rgba(249,115,22,0.7)] hover:brightness-110"
                 >
                   <span className="inline-flex items-center gap-2">
@@ -389,6 +419,9 @@ function LiveRoom() {
                   Minimum {isReverse ? "reduction" : "increment"}{" "}
                   {formatINR(lot.increment)}. Reserve status:{" "}
                   {current != null && current >= lot.reserve ? "reserve met" : "reserve not met"}.
+                </p>
+                <p className="mt-2 text-sm" aria-live="polite">
+                  {isReverse ? "Maximum valid bid" : "Minimum valid bid"} {formatINR(limit)}
                 </p>
               </>
             )}
@@ -420,23 +453,41 @@ function LiveRoom() {
               </button>
               <button
                 onClick={async () => {
+                  if (!validate()) { setConfirm(false); return; }
                   setSubmitting(true);
                   try {
+                    const response = await api.getLiveState(lot.id);
+                    const fresh = response?.data ?? response;
+                    let price = fresh.current_highest_inr == null ? null : Number(fresh.current_highest_inr);
+                    if (perSubLot) {
+                      const history = await api.getAuctionBids(lot.id, undefined, subLot);
+                      const prices = (history?.data ?? []).map((bid: any) => Number(bid.amount_inr ?? bid.amount));
+                      price = prices.length ? (isReverse ? Math.min : Math.max)(...prices) : null;
+                    }
+                    const freshLimit = bidLimit(isReverse, selectedPart?.startPrice ?? Number(fresh.starting_price_inr),
+                      price, Number(fresh.bid_increment_inr));
+                    if (fresh.status !== "live" || !validBid(amount, freshLimit, isReverse)) {
+                      setError(fresh.status !== "live" ? "Bidding has ended or paused."
+                        : `The valid bid limit changed to ${formatINR(freshLimit)}. Review your bid again.`);
+                      setConfirm(false);
+                      await poller.current?.refresh();
+                      return;
+                    }
                     await api.placeBid(lot.id, {
                       amount,
                       idempotency_key: window.crypto.randomUUID(),
                       ...(perSubLot ? { lot: subLot } : {}),
                     });
+                    setAmount(null);
                     notify("Bid placed", `${formatINR(amount)} on ${lot.id}.`, "success");
                     setConfirm(false);
-                    await refreshLiveState();
-                    await navigate({ to: "/live/$id", params: { id: lot.id }, replace: true });
+                    await poller.current?.refresh();
                   } catch (cause) {
                     setError(cause instanceof Error ? cause.message : "Bid could not be placed.");
                     setConfirm(false);
                   } finally { setSubmitting(false); }
                 }}
-                disabled={submitting}
+                disabled={submitting || !!stateError}
                 className="flex-1 rounded-full bg-[color:var(--auction)] py-2.5 text-sm font-bold text-white"
               >
                 Confirm bid

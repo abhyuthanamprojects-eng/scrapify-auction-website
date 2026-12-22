@@ -58,6 +58,7 @@ export function toAuctionEvent(row: Record<string, any>): AuctionEvent {
   return {
     id: String(row.code ?? row.id),
     ownerUserId: row.owner_user_id ?? null,
+    sellerWorkspaceAccess: typeof row.seller_workspace_access === 'boolean' ? row.seller_workspace_access : undefined,
     title: String(row.title ?? ''),
     category: String(row.category ?? 'Scrap & Metals') as AuctionEvent['category'],
     direction: row.direction === 'reverse' ? 'reverse' : 'forward',

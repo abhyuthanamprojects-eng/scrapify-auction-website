@@ -19,13 +19,15 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { fallbackImageForCategory, getLot, formatINR, formatIstDateTime, timeLeft, type Lot } from "@/lib/auction-data";
+import { fallbackImageForCategory, getLot, toLot, formatINR, formatIstDateTime, timeLeft, type Lot } from "@/lib/auction-data";
 import { canonicalLink, jsonLdScript, SITE_ORIGIN } from "@/lib/seo";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
 import { VendorStatusBanner } from "@/components/vendor-status-banner";
 import { useAuth } from "@/hooks/use-auth";
 import { api } from "@/lib/api-client";
+import { bidderDisplay } from "@/lib/bidder-alias";
+import { createLivePoller } from "@/lib/live-polling";
 import {
   EMD_LABEL,
   documents,
@@ -156,10 +158,23 @@ export const Route = createFileRoute("/lots/$id")({
 });
 
 function LotDetail() {
-  const { lot, emdStatus: initialEmdStatus } = Route.useLoaderData() as {
+  const { lot: initialLot, emdStatus: initialEmdStatus } = Route.useLoaderData() as {
     lot: Lot;
     emdStatus: EmdStatus;
   };
+  const [lot, setLot] = useState(initialLot);
+  useEffect(() => { setLot(initialLot); }, [initialLot]);
+  useEffect(() => {
+    if (lot.status === "ended") return;
+    const status = createLivePoller({
+      load: (signal) => api.getAuction(initialLot.id, signal),
+      onData: (response) => setLot(toLot(response.data ?? response)),
+      onError: () => {},
+      intervalMs: 5000,
+    });
+    void status.refresh();
+    return () => status.stop();
+  }, [initialLot.id, lot.status]);
   const { primaryRole, user } = useAuth();
   useTick(1000);
   const [hydrated, setHydrated] = useState(false);
@@ -185,7 +200,27 @@ function LotDetail() {
   const [emdBusy, setEmdBusy] = useState(false);
   const [watching, setWatching] = useState(lot.isInterested);
   const [watchBusy, setWatchBusy] = useState(false);
-  const emdOk = emdStatus === "confirmed";
+  const [bidHistory, setBidHistory] = useState<Array<{ bidder: string; amount: number; at: string }>>([]);
+  const [historyError, setHistoryError] = useState(false);
+  useEffect(() => {
+    setBidHistory([]);
+    setHistoryError(false);
+    const history = createLivePoller({
+      load: (signal) => api.getAuctionBids(lot.id, signal),
+      onData: (response) => {
+        const rows = Array.isArray(response?.data) ? response.data : [];
+        setBidHistory(rows.map((bid: any) => ({
+          bidder: bidderDisplay(bid), amount: Number(bid.amount_inr ?? bid.amount), at: String(bid.at ?? ""),
+        })));
+        setHistoryError(false);
+      },
+      onError: () => setHistoryError(true),
+      intervalMs: lot.status === "live" ? 5000 : 60000,
+    });
+    void history.refresh();
+    return () => history.stop();
+  }, [lot.id, lot.status, user?.id]);
+  const emdOk = !lot.emdRequired || emdStatus === "confirmed";
   const canBid = approved && lot.isRegistered && emdOk && lot.status === "live";
   const lockEmd = async () => {
     setEmdBusy(true);
@@ -378,15 +413,16 @@ function LotDetail() {
           <div className="mt-8 card-soft p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Bid history</h2>
-              <span className="text-xs text-muted-foreground">Bidder identities masked</span>
+              <span className="text-xs text-muted-foreground">Participant history</span>
             </div>
             <ul className="mt-4 divide-y divide-border">
-              {lot.history.length === 0 && (
+              {historyError && <li className="py-4 text-sm text-destructive">Bid history is temporarily unavailable.</li>}
+              {!historyError && bidHistory.length === 0 && (
                 <li className="py-4 text-sm text-muted-foreground">
                   No bids yet — be the first once the auction opens.
                 </li>
               )}
-              {lot.history.map((h: Lot["history"][number], i: number) => (
+              {bidHistory.map((h, i) => (
                 <li key={i} className="flex items-center justify-between py-3 text-sm">
                   <span className="font-medium text-foreground">{h.bidder}</span>
                   <span className="font-display font-bold text-[color:var(--navy)]">
@@ -624,8 +660,8 @@ function LotDetail() {
           <div className="mt-4 card-soft flex items-start gap-3 p-4 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--accent-blue)]" />
             <span>
-              Bidding is unlocked after KYC approval. Public view shows masked history — register to
-              see full activity and place bids.
+              Bidding is unlocked after KYC approval. Eligible participants can see company names
+              in the bid history.
             </span>
           </div>
             </>
