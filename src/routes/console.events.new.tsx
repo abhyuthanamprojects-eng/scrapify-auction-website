@@ -1,3 +1,4 @@
+import { positiveNumber } from "@/lib/bid-limit";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -294,8 +295,10 @@ function CreateEventWizard() {
         }
         return null;
       case 7:
-        if (!Number(baseline)) return "Please set a reserve / target baseline price.";
-        if (!Number(increment)) return "Please set a bid increment.";
+        if (!positiveNumber(baseline)) return "Enter a positive reserve or target price.";
+        if (!positiveNumber(increment)) return "Enter a positive bid increment.";
+        if (lines.some((line) => line.startPrice.trim() && !positiveNumber(line.startPrice)))
+          return "Each entered lot reserve must be a positive number.";
         return null;
       case 8: {
         const s1 = new Date(startTime);
@@ -327,6 +330,10 @@ function CreateEventWizard() {
     setSaving(action);
     setSaveError(null);
     try {
+      if (action === "submit") {
+        const priceError = validateStep(7);
+        if (priceError) throw new Error(priceError);
+      }
       const start = new Date(startTime);
       const end = new Date(endTime);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
@@ -1064,10 +1071,10 @@ function CreateEventWizard() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+                        if (file.size > 20 * 1024 * 1024 || file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
                           setDocFiles((prev) => ({
                             ...prev,
-                            [slot.key]: { file, name: file.name, uploading: false, uploaded: false, error: "Only PDF files are accepted." },
+                            [slot.key]: { file, name: file.name, uploading: false, uploaded: false, error: "Select a PDF file of 20 MB or less." },
                           }));
                           return;
                         }
