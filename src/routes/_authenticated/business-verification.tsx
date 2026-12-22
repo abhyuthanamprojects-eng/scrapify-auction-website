@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api-client";
 
 export const Route = createFileRoute("/_authenticated/business-verification")({
+  head: () => ({ meta: [{ title: "Business Verification — Scrapify Auctions" }] }),
   component: BusinessVerificationPage,
 });
 

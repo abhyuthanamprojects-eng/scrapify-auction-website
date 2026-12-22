@@ -6,6 +6,7 @@ import { PendingReviewWorkspace } from "@/components/kyc-required";
 const BUYER_ROLES = ["buyer"];
 
 export const Route = createFileRoute("/portal")({
+  head: () => ({ meta: [{ title: "Buyer Portal — Scrapify Auctions" }] }),
   ssr: false,
   component: PortalRouteWrapper,
 });

@@ -301,6 +301,7 @@ function CreateEventWizard() {
         if (!positiveNumber(increment)) return "Enter a positive bid increment.";
         if (lines.some((line) => line.startPrice.trim() && !positiveNumber(line.startPrice)))
           return "Each entered lot reserve must be a positive number.";
+        if (emdRequired && !positiveNumber(emdAmount)) return "Enter an EMD amount greater than zero.";
         return null;
       case 8: {
         const s1 = new Date(startTime);
@@ -308,8 +309,9 @@ function CreateEventWizard() {
         if (Number.isNaN(s1.getTime()) || Number.isNaN(e1.getTime())) return "Please set valid start and end times.";
         if (e1 <= s1) return "End time must be after start time.";
         if (s1.getTime() < Date.now()) return "Start time cannot be in the past.";
-        if (!Number(initialSlotMins) || !Number(continuationSlotMins)) return "Slot durations must be greater than zero.";
-        if (!Number(maximumDurationMins)) return "Please set the maximum auction duration.";
+        if (![initialSlotMins, continuationSlotMins].every(v => Number.isInteger(Number(v)) && Number(v) > 0)) return "Slot durations must be positive whole minutes.";
+        if (!Number.isInteger(Number(maximumDurationMins)) || Number(maximumDurationMins) < 1 || Number(maximumDurationMins) > 120) return "Maximum auction duration must be between 1 and 120 minutes.";
+        if ((e1.getTime() - s1.getTime()) / 60000 > Number(maximumDurationMins)) return "Schedule exceeds the maximum auction duration.";
         return null;
       }
       default:
@@ -329,17 +331,23 @@ function CreateEventWizard() {
 
   const handleSave = async (action: "draft" | "submit", confirmed = false) => {
     if (saving || !allValid) return;
-    if (action === "submit" && !confirmed) {
-      setConfirmExtension(true);
-      return;
+    if (action === "submit") {
+      for (let index = 0; index <= 10; index++) {
+        const validationError = validateStep(index);
+        if (validationError) {
+          setStep(index);
+          setStepError(validationError);
+          return;
+        }
+      }
+      if (!confirmed) {
+        setConfirmExtension(true);
+        return;
+      }
     }
     setSaving(action);
     setSaveError(null);
     try {
-      if (action === "submit") {
-        const priceError = validateStep(7);
-        if (priceError) throw new Error(priceError);
-      }
       const start = new Date(startTime);
       const end = new Date(endTime);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {

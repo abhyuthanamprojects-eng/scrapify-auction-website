@@ -275,7 +275,7 @@ function BidderRoom() {
               tab === t ? "bg-[color:var(--navy)] text-white" : "border border-border hover:bg-muted"
             }`}
           >
-            {t === "bid" ? "Submit" : t}
+            {t === "bid" ? "Bidding" : t}
           </button>
         ))}
       </div>
