@@ -190,3 +190,66 @@
   70%  { box-shadow: 0 0 0 10px oklch(0.6 0.22 27 / 0); }
   100% { box-shadow: 0 0 0 0 oklch(0.6 0.22 27 / 0); }
 }
+
+/* The glow stays outside the card so text remains sharp and readable. */
+@property --live-flow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.live-room-surface {
+  background: #081629;
+  color: #f1f5f9;
+}
+
+.live-flow-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: 1.5rem;
+  box-shadow: 0 12px 28px -12px rgb(249 115 22 / 55%);
+}
+
+.live-flow-card::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--live-flow-angle), #fb923c, #f97316 18%, #633f32 40%, #122a46 57%, #fb923c 78%, #fdba74);
+  filter: blur(7px);
+  opacity: .85;
+  animation: live-flow 12s linear infinite;
+  pointer-events: none;
+}
+
+.live-flow-card-inner {
+  border: 1px solid rgb(251 146 60 / 45%);
+  border-radius: inherit;
+  background: linear-gradient(160deg, #142d4c, #09182b 85%);
+  padding: clamp(1.15rem, 3vw, 1.8rem);
+}
+
+.live-room-panel {
+  border: 1px solid rgb(148 163 184 / 18%);
+  border-radius: 1.5rem;
+  background: #142a46;
+}
+
+@keyframes live-flow {
+  to { --live-flow-angle: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-flow-card::before { animation: none; }
+}
+
+.live-room-surface .live-room-panel .text-muted-foreground {
+  color: #b5c4d6;
+}
+
+.live-room-surface .live-room-panel select,
+.live-room-surface .live-room-panel option {
+  background: #10233b;
+  color: #f1f5f9;
+}
