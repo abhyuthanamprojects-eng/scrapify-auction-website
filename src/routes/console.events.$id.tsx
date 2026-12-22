@@ -85,11 +85,31 @@ function EventWorkspace() {
   const [tab, setTab] = useState<Tab>(event.state === "live" ? "monitor" : "overview");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [pauseReason, setPauseReason] = useState("");
+  const [pauseMessage, setPauseMessage] = useState("");
+  const [resumeAt, setResumeAt] = useState("");
+  const [timingDialog, setTimingDialog] = useState<"confirm" | "change" | null>(null);
+  const [timingMinutes, setTimingMinutes] = useState(event.autoExtendMins || 3);
+
+  async function managePause(resume = false) {
+    setSubmitting(true);
+    try {
+      if (resume) await api.resumeAuction(event.id);
+      else await api.pauseAuction(event.id, { reason: pauseReason.trim(), message: pauseMessage.trim(),
+        ...(resumeAt ? { resume_at: new Date(resumeAt).toISOString() } : {}) });
+      window.location.reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to update auction timing.");
+      setSubmitting(false);
+    }
+  }
 
   async function resumeSubmission() {
     setSubmitting(true);
     setSubmitError("");
     try {
+      if (!event.timingLocked) await api.updateAuctionConfiguration(event.id, { bid_extension_minutes: timingMinutes });
       await api.submitAuction(event.id);
       window.location.assign("/console/events");
     } catch (error) {
@@ -116,16 +136,45 @@ function EventWorkspace() {
           </>
         }
       />
+      {["live", "paused"].includes(event.state) && (
+        <div className="mb-4 rounded-xl border border-border p-4">
+          {event.state === "paused" && <p role="status" className="mb-2">{event.pauseMessage || "Auction paused"}{event.resumeAt ? ` · Resumes ${new Date(event.resumeAt).toLocaleString()}` : ""}</p>}
+          <button disabled={submitting} className="rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => event.state === "paused" ? void managePause(true) : setPauseOpen(true)}>
+            {event.state === "paused" ? "Resume auction" : "Pause auction"}
+          </button>
+        </div>
+      )}
+      {pauseOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+        <form role="dialog" aria-modal="true" aria-labelledby="pause-title" className="w-full max-w-md space-y-3 rounded-2xl bg-background p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); void managePause(); }}>
+          <h2 id="pause-title" className="text-xl font-bold">Pause auction</h2>
+          <label className="block text-sm">Reason for audit<input required maxLength={500} value={pauseReason} onChange={e => setPauseReason(e.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2" /></label>
+          <label className="block text-sm">Message to bidders<textarea required maxLength={1000} value={pauseMessage} onChange={e => setPauseMessage(e.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2" /></label>
+          <label className="block text-sm">Resume at (optional, local time)<input type="datetime-local" value={resumeAt} onChange={e => setResumeAt(e.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2" /></label>
+          <div className="flex justify-end gap-3"><button type="button" onClick={() => setPauseOpen(false)}>Cancel</button><button disabled={submitting || !pauseReason.trim() || !pauseMessage.trim()} className="rounded-full bg-primary px-4 py-2 text-primary-foreground">Confirm pause</button></div>
+        </form>
+      </div>}
       {event.state === "draft" && (
         <div className="mb-4 rounded-xl border p-4">
           <p className="mb-2 text-sm">This event is saved as a draft. Submit it for approval when you're ready.</p>
           {submitError && <p role="alert" className="mb-2 text-sm text-destructive">{submitError}</p>}
-          <button disabled={submitting} onClick={() => void resumeSubmission()} className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">
+          <button disabled={submitting} onClick={() => setTimingDialog("confirm")} className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">
             {submitting ? "Submitting…" : "Submit for Approval"}
           </button>
           <Link to="/business-verification" className="ml-4 text-sm underline">Business verification</Link>
         </div>
       )}
+      {timingDialog && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="timing-title" className="w-full max-w-md space-y-4 rounded-2xl bg-background p-6 shadow-xl">
+          <h2 id="timing-title" className="text-xl font-bold">{timingDialog === "confirm" ? "Confirm auction timing" : "Change bid extension"}</h2>
+          {timingDialog === "confirm" ? <>
+            <p>Each accepted bid adds {timingMinutes} minutes, up to the maximum duration. This setting is final after submission.</p>
+            <div className="flex justify-end gap-3">{event.timingLocked ? <button onClick={() => setTimingDialog(null)}>Cancel</button> : <button onClick={() => setTimingDialog("change")}>Change</button>}<button disabled={submitting} onClick={() => { setTimingDialog(null); void resumeSubmission(); }}>OK</button></div>
+          </> : <>
+            <label>Time added after each bid <select value={timingMinutes} onChange={e => setTimingMinutes(Number(e.target.value))} className="rounded-lg border bg-background p-2">{[3, 5, 10].map(m => <option key={m} value={m}>{m} minutes</option>)}</select></label>
+            <button onClick={() => setTimingDialog("confirm")}>Continue</button>
+          </>}
+        </div>
+      </div>}
 
       {/* Tabs Bar */}
       <div className="mb-4 flex flex-wrap gap-1.5 border-b border-border pb-3">
@@ -191,8 +240,8 @@ function Overview({ event }: { event: AuctionEvent }) {
                 <p className="font-bold text-foreground">{inr(event.incrementValue)}</p>
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Anti-Sniping Extension</span>
-                <p className="font-bold text-foreground">{event.autoExtendMins} mins auto-extension on final 3m bids</p>
+                <span className="text-xs text-muted-foreground">Bid extension</span>
+                <p className="font-bold text-foreground">{event.autoExtendMins ? `${event.autoExtendMins} minutes after each accepted bid` : "See auction terms"}</p>
               </div>
             </div>
           </Card>

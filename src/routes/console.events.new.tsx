@@ -149,6 +149,7 @@ function CreateEventWizard() {
   const [guidelines, setGuidelines] = useState("");
   // Step 9: Timing
   const [autoExtendMins, setAutoExtendMins] = useState("3");
+  const [confirmExtension, setConfirmExtension] = useState(false);
   const [initialSlotMins, setInitialSlotMins] = useState("30");
   const [continuationSlotMins, setContinuationSlotMins] = useState("2");
   const [maximumDurationMins, setMaximumDurationMins] = useState("120");
@@ -325,8 +326,12 @@ function CreateEventWizard() {
     setStep(step + 1);
   };
 
-  const handleSave = async (action: "draft" | "submit") => {
+  const handleSave = async (action: "draft" | "submit", confirmed = false) => {
     if (saving || !allValid) return;
+    if (action === "submit" && !confirmed) {
+      setConfirmExtension(true);
+      return;
+    }
     setSaving(action);
     setSaveError(null);
     try {
@@ -461,6 +466,7 @@ function CreateEventWizard() {
       }
 
       await api.updateAuctionConfiguration(code, {
+        bid_extension_minutes: Number(autoExtendMins),
         rfq_required: enableRfx,
         rfq_mode: "DOCUMENT",
         emd_required: emdRequired,
@@ -1371,13 +1377,15 @@ function CreateEventWizard() {
               </div>
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">
-                  Anti-Sniping Overtime Extension (Minutes)
+                  Time added after each accepted bid
                 </label>
-                <input
+                <select
                   value={autoExtendMins}
                   onChange={(e) => setAutoExtendMins(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-border bg-background p-3 font-mono"
-                />
+                >
+                  {[3, 5, 10].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
+                </select>
               </div>
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">Initial slot (minutes)</label>
@@ -1612,6 +1620,18 @@ function CreateEventWizard() {
           </div>
         )}
       </div>
+      {confirmExtension && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="extension-title" className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 id="extension-title" className="text-xl font-bold">Confirm auction timing</h2>
+            <p className="mt-3 text-sm text-muted-foreground">Each accepted bid adds {autoExtendMins} minutes, up to the maximum auction duration. This setting cannot be changed after submission.</p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" className="rounded-full border px-4 py-2" onClick={() => { setConfirmExtension(false); setStep(8); }}>Change</button>
+              <button type="button" className="rounded-full bg-[color:var(--success)] px-4 py-2 text-white" onClick={() => { setConfirmExtension(false); void handleSave("submit", true); }}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

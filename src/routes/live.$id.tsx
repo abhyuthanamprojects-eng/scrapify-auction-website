@@ -272,7 +272,7 @@ function LiveRoom() {
                   }`}
                 >
                   <Clock className="h-4 w-4" />
-                  {over ? "Closed" : fmtRemaining(remaining)}
+                  {liveState?.status === "paused" ? "Paused" : over ? "Closed" : fmtRemaining(remaining)}
                 </div>
               </div>
               <div className="mt-6 grid grid-cols-3 gap-4 border-t border-white/10 pt-4">
@@ -283,6 +283,8 @@ function LiveRoom() {
               <p className="mt-3 text-xs text-white/50">
                 Countdown is synced to server time. Your bids are marked You.
               </p>
+              {lot.bidExtensionMinutes && <p className="mt-1 text-xs text-white/70">Each accepted bid adds {lot.bidExtensionMinutes} minutes, up to the maximum auction duration.</p>}
+              {liveState?.status === "paused" && <p role="status" className="mt-3 rounded-lg bg-white/10 p-3 text-sm">{liveState.pause_message || "Auction paused"}{liveState.resume_at ? ` · Resumes ${new Date(liveState.resume_at).toLocaleString()}` : ""}</p>}
             </div>
           </div>
 
@@ -321,6 +323,8 @@ function LiveRoom() {
               <div className="text-sm text-muted-foreground" role="status">
                 {stateError ? "Waiting for live updates to reconnect." : "Loading live auction state…"}
               </div>
+            ) : liveState.status === "paused" ? (
+              <div role="status" className="text-center"><h2 className="text-xl font-bold">Bidding paused</h2><p className="mt-2 text-sm">{liveState.pause_message || "Waiting for the seller to resume."}</p></div>
             ) : over ? (
               <div className="text-center">
                 <TriangleAlert className="mx-auto h-7 w-7 text-[color:var(--auction)]" />
