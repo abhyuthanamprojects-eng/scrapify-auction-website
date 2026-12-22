@@ -22,6 +22,7 @@ export type Lot = {
   emd: number;
   emdRequired: boolean;
   increment: number;
+  bidExtensionMinutes?: number;
   reserve: number;
   auctionType: 'forward' | 'reverse';
   description: string;
@@ -122,6 +123,7 @@ export function toLot(row: ApiAuction): Lot {
     emd: numeric(row.emd_amount_inr),
     emdRequired: row.emd_required !== false,
     increment: numeric(row.bid_increment_inr),
+    bidExtensionMinutes: numeric(row.bid_extension_minutes) || undefined,
     reserve: numeric(row.reserve_price_inr),
     auctionType: row.direction === 'reverse' ? 'reverse' : 'forward',
     description: String(row.description ?? row.material_type ?? ''),
