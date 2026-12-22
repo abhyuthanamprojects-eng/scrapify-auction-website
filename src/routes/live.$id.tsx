@@ -1,8 +1,7 @@
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  Clock,
   Gavel,
   Users,
   ShieldCheck,
@@ -43,7 +42,7 @@ export const Route = createFileRoute("/live/$id")({
       };
     }
     const { lot } = loaderData;
-    const desc = `Live bidding room for ${lot.title} — masked bidders, server-synced countdown and minimum-increment validation.`;
+    const desc = `Live bidding room for ${lot.title} — bidder history, server-synced countdown and minimum-increment validation.`;
     return {
       meta: [
         { title: `Live room · ${lot.title} — Scrapify Live Auction` },
@@ -237,7 +236,7 @@ function LiveRoom() {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-32">
+    <div className="live-room-surface min-h-screen pb-24">
       <SiteHeader />
 
       {stateError && <div className="border-b border-red-500/40 bg-red-500/10 px-4 py-2 text-center text-sm text-red-800">Live state unavailable: {stateError}</div>}
@@ -254,46 +253,48 @@ function LiveRoom() {
 
       <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr]">
         <div>
-          <div className="card-soft overflow-hidden">
-            <div className="bg-[color:var(--navy)] p-6 text-white">
+          <div className="mb-5 text-white">
+            <div className="text-xs font-semibold uppercase tracking-widest text-orange-300">
+              {lot.id} · {isReverse ? "Reverse auction" : "Forward auction"} · {lotType(lot)}
+            </div>
+            <h1 className="mt-1 font-display text-2xl font-extrabold">{lot.title}</h1>
+          </div>
+          <section className="live-flow-card" aria-label="Current auction status">
+            <div className="live-flow-card-inner">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs uppercase tracking-wider text-white/70">
-                    {lot.id} · {isReverse ? "Reverse auction" : "Forward auction"} ·{" "}
-                    {lotType(lot)}
-                  </div>
-                  <h1 className="mt-1 font-display text-2xl font-extrabold">
-                    {lot.title}
-                  </h1>
+                  <p className="text-xs font-bold uppercase tracking-wide text-orange-300">
+                    {isReverse ? "Current lowest bid" : "Current highest bid"}
+                  </p>
+                  <p className="mt-1 font-display text-3xl font-extrabold text-white sm:text-4xl">
+                    {current == null ? "—" : formatINR(current)}
+                  </p>
                 </div>
-                <div
-                  className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${
-                    over ? "bg-white/10" : "bg-[color:var(--auction)]"
-                  }`}
-                >
-                  <Clock className="h-4 w-4" />
-                  {liveState?.status === "paused" ? "Paused" : over ? "Closed" : fmtRemaining(remaining)}
-                </div>
+                <span className={`rounded-full px-3 py-2 text-xs font-bold uppercase ${myRank === 1 ? "bg-emerald-600 text-white" : myRank ? "bg-red-500 text-white" : "bg-white/10 text-white"}`}>
+                  {!liveState ? "Connecting" : liveState.status === "paused" ? "Paused" : over ? "Closed" : myRank ? `Rank #${myRank} ${myRank === 1 ? "Leading" : "Outbid"}` : "Live room"}
+                </span>
               </div>
-              <div className="mt-6 grid grid-cols-3 gap-4 border-t border-white/10 pt-4">
-                <Metric label={isReverse ? "Current L1" : "Live price"} value={current == null ? "—" : formatINR(current)} />
-                <Metric label="My rank" value={myRank ? `#${myRank}` : "—"} />
-                <Metric label="Bidders" value={liveState ? String(liveState.participant_count ?? liveState.bidders ?? "—") : "—"} />
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <span className="inline-flex items-center gap-2 text-slate-300">
+                  <Users className="h-4 w-4 text-orange-300" />
+                  {liveState?.participant_count ?? liveState?.bidders ?? "—"} active bidders
+                </span>
+                <span className="inline-flex items-center gap-2 font-semibold text-orange-300">
+                  <Timer className="h-4 w-4" />
+                  {!liveState ? "Connecting" : liveState.status === "paused" ? "Paused" : over ? "Ended" : fmtRemaining(remaining)}
+                </span>
               </div>
-              <p className="mt-3 text-xs text-white/50">
-                Countdown is synced to server time. Your bids are marked You.
-              </p>
-              {lot.bidExtensionMinutes && <p className="mt-1 text-xs text-white/70">Each accepted bid adds {lot.bidExtensionMinutes} minutes, up to the maximum auction duration.</p>}
+              {lot.bidExtensionMinutes && <p className="mt-3 text-xs text-slate-400">Each accepted bid adds {lot.bidExtensionMinutes} minutes, up to the maximum auction duration.</p>}
               {liveState?.status === "paused" && <p role="status" className="mt-3 rounded-lg bg-white/10 p-3 text-sm">{liveState.pause_message || "Auction paused"}{liveState.resume_at ? ` · Resumes ${new Date(liveState.resume_at).toLocaleString()}` : ""}</p>}
             </div>
-          </div>
+          </section>
 
-          <div className="mt-6 card-soft p-6">
+          <div className="live-room-panel mt-6 p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">Live bid board</h2>
-              <span className="text-xs text-muted-foreground">Participant companies</span>
+              <span className="text-xs text-slate-400">Your bids are marked You</span>
             </div>
-            <ul className="mt-4 divide-y divide-border">
+            <ul className="mt-4 divide-y divide-white/10">
               {board.length === 0 && (
                 <li className="py-4 text-sm text-muted-foreground">No bids yet.</li>
               )}
@@ -301,13 +302,13 @@ function LiveRoom() {
                 <li
                   key={i}
                   className={`flex flex-wrap items-center justify-between gap-2 py-3 text-sm ${
-                    r.mine ? "font-semibold text-[color:var(--auction)]" : ""
+                    r.mine ? "font-semibold text-emerald-400" : "text-slate-100"
                   }`}
                 >
-                  <span className="w-10 text-muted-foreground">#{i + 1}</span>
+                  <span className="w-10 text-slate-400">#{i + 1}</span>
                   <span className="min-w-0 flex-1 break-words pr-2">{r.alias}</span>
                   <span className="font-display font-bold">{formatINR(r.amount)}</span>
-                  <span className="text-right text-xs text-muted-foreground">
+                  <span className="text-right text-xs text-slate-400">
                     {formatBidTime(r.at)}
                   </span>
                 </li>
@@ -318,7 +319,7 @@ function LiveRoom() {
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="card-soft p-6">
+          <div className="live-room-panel p-5 sm:p-6">
             {!liveState ? (
               <div className="text-sm text-muted-foreground" role="status">
                 {stateError ? "Waiting for live updates to reconnect." : "Loading live auction state…"}
@@ -435,7 +436,7 @@ function LiveRoom() {
 
       {confirm && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 text-foreground shadow-2xl">
             <div className="flex items-start justify-between">
               <h3 className="font-display text-lg font-extrabold">Confirm your bid</h3>
               <button onClick={() => setConfirm(false)}>
@@ -500,15 +501,6 @@ function LiveRoom() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="font-display text-xl font-extrabold">{value}</div>
-      <div className="text-[11px] uppercase tracking-wider text-white/60">{label}</div>
     </div>
   );
 }

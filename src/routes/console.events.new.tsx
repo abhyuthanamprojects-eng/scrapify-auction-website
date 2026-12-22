@@ -167,6 +167,7 @@ function CreateEventWizard() {
   const [rankVisibility, setRankVisibility] = useState<"rank_only" | "price_visible" | "blind">(
     "rank_only",
   );
+  const [bidderPrivacy, setBidderPrivacy] = useState(false);
   const [proxyBidAllowed, setProxyBidAllowed] = useState(true);
   // Step 11: Award
   const [fallbackEnabled, setFallbackEnabled] = useState(true);
@@ -465,8 +466,9 @@ function CreateEventWizard() {
         }
       }
 
-      await api.updateAuctionConfiguration(code, {
+      const configuration = await api.updateAuctionConfiguration(code, {
         bid_extension_minutes: Number(autoExtendMins),
+        bidder_privacy: bidderPrivacy,
         rfq_required: enableRfx,
         rfq_mode: "DOCUMENT",
         emd_required: emdRequired,
@@ -479,6 +481,9 @@ function CreateEventWizard() {
         continuation_mode: "MANUAL_ADMIN",
         fallback_allowed: fallbackEnabled,
       });
+      if (bidderPrivacy && configuration?.data?.bidder_privacy !== true) {
+        throw new Error("Bidder privacy could not be confirmed by the server. Please try again after the API is updated.");
+      }
       if (action === "draft") {
         await navigate({ to: "/console/events/$id", params: { id: code } });
         return;
@@ -1409,6 +1414,19 @@ function CreateEventWizard() {
             desc="Control rank visibility, competitor masking, and proxy bidding"
           >
             <div className="space-y-3 text-xs">
+              <fieldset className="rounded-lg border border-border p-3">
+                <legend className="font-bold text-foreground">Bidder name privacy</legend>
+                <div className="flex gap-4">
+                  {[true, false].map((value) => (
+                    <label key={String(value)} className="flex items-center gap-2">
+                      <input type="radio" name="bidder-privacy" checked={bidderPrivacy === value}
+                        onChange={() => setBidderPrivacy(value)} />
+                      {value ? "True — mask names" : "False — show company names"}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-muted-foreground">Names are visible only to eligible buyers when privacy is off. Fair bidding rules apply in both modes. This choice is final after submission.</p>
+              </fieldset>
               <label className="flex items-center gap-2 font-bold text-foreground">
                 <input
                   type="checkbox"
@@ -1494,6 +1512,10 @@ function CreateEventWizard() {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Invited Vendors:</span>
                   <strong>{selectedVendors.length} Verified Vendors</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Bidder name privacy:</span>
+                  <strong>{bidderPrivacy ? "True — masked" : "False — company names"}</strong>
                 </div>
               </div>
 
