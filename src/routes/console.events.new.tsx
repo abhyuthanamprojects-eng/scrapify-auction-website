@@ -126,7 +126,7 @@ function CreateEventWizard() {
   const tncFileRef = useRef<HTMLInputElement>(null);
   const photographsFileRef = useRef<HTMLInputElement>(null);
   // Step 6: RFx
-  const [enableRfx, setEnableRfx] = useState(false);
+  const enableRfx = true;
   // Step 7: Participants
   const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
   // Step 8: Commercials
@@ -619,7 +619,6 @@ function CreateEventWizard() {
                   type="button"
                   onClick={() => {
                     setFormat(f);
-                    if (f === "rfq") setEnableRfx(true);
                   }}
                   className={`rounded-xl border p-3 text-left transition-all ${
                     format === f
@@ -1214,20 +1213,9 @@ function CreateEventWizard() {
             desc="Require admin approval of buyer quotation PDFs before bidding"
           >
             <div className="space-y-4 text-xs">
-              <label className="flex items-center gap-2 font-bold text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={enableRfx}
-                  onChange={(e) => setEnableRfx(e.target.checked)}
-                  className="rounded"
-                />
-                Require RFQ document approval before bidding
-              </label>
-              {enableRfx && (
-                <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
-                  Buyers must submit a quotation PDF and receive admin approval before bidding.
-                </p>
-              )}
+              <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
+                Every buyer must submit a quotation PDF for this auction and receive admin approval before bidding.
+              </p>
             </div>
           </Card>
         )}
