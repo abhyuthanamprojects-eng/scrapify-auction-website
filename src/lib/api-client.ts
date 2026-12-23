@@ -577,6 +577,10 @@ class ScrapifyApiClient {
     return this.request<any>(`/auctions/${encodeURIComponent(code)}/pause`, { method: "POST", body: JSON.stringify(data) });
   }
 
+  async sellerCloseAuction(code: string, reason: string) {
+    return this.request<any>(`/auctions/${encodeURIComponent(code)}/seller-close`, { method: "POST", body: JSON.stringify({ reason }) });
+  }
+
   async resumeAuction(code: string) {
     return this.request<any>(`/auctions/${encodeURIComponent(code)}/resume`, { method: "POST" });
   }

@@ -86,6 +86,8 @@ function EventWorkspace() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [pauseOpen, setPauseOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closeReason, setCloseReason] = useState("");
   const [pauseReason, setPauseReason] = useState("");
   const [pauseMessage, setPauseMessage] = useState("");
   const [resumeAt, setResumeAt] = useState("");
@@ -101,6 +103,19 @@ function EventWorkspace() {
       window.location.reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to update auction timing.");
+      setSubmitting(false);
+    }
+  }
+
+  async function closeAuction() {
+    if (!closeReason.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      await api.sellerCloseAuction(event.id, closeReason.trim());
+      toast.success("Auction closed.");
+      window.location.reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to close auction.");
       setSubmitting(false);
     }
   }
@@ -136,14 +151,34 @@ function EventWorkspace() {
           </>
         }
       />
-      {["live", "paused"].includes(event.state) && (
+      {["live", "extended", "paused"].includes(event.state) && (
         <div className="mb-4 rounded-xl border border-border p-4">
           {event.state === "paused" && <p role="status" className="mb-2">{event.pauseMessage || "Auction paused"}{event.resumeAt ? ` · Resumes ${new Date(event.resumeAt).toLocaleString()}` : ""}</p>}
-          <button disabled={submitting} className="rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => event.state === "paused" ? void managePause(true) : setPauseOpen(true)}>
-            {event.state === "paused" ? "Resume auction" : "Pause auction"}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            {event.state !== "extended" && (
+              <button disabled={submitting} className="rounded-full border px-4 py-2 text-sm font-semibold" onClick={() => event.state === "paused" ? void managePause(true) : setPauseOpen(true)}>
+                {event.state === "paused" ? "Resume auction" : "Pause auction"}
+              </button>
+            )}
+            <button disabled={submitting} className="rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800" onClick={() => { setCloseReason(""); setCloseOpen(true); }}>
+              Close auction
+            </button>
+          </div>
         </div>
       )}
+      {closeOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+        <form role="dialog" aria-modal="true" aria-labelledby="close-title" className="w-full max-w-md space-y-3 rounded-2xl bg-background p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); void closeAuction(); }}>
+          <h2 id="close-title" className="text-xl font-bold">Close auction?</h2>
+          <p className="text-sm text-muted-foreground">Bidding will end immediately. The result and settlement process will begin. This cannot be undone.</p>
+          <label className="block text-sm">Reason for audit
+            <textarea required maxLength={500} value={closeReason} onChange={e => setCloseReason(e.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2" />
+          </label>
+          <div className="flex justify-end gap-3">
+            <button type="button" disabled={submitting} onClick={() => setCloseOpen(false)}>Cancel</button>
+            <button disabled={submitting || !closeReason.trim()} className="rounded-full bg-red-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Confirm close</button>
+          </div>
+        </form>
+      </div>}
       {pauseOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
         <form role="dialog" aria-modal="true" aria-labelledby="pause-title" className="w-full max-w-md space-y-3 rounded-2xl bg-background p-6 shadow-xl" onSubmit={(e) => { e.preventDefault(); void managePause(); }}>
           <h2 id="pause-title" className="text-xl font-bold">Pause auction</h2>
