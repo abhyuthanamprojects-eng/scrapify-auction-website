@@ -23,6 +23,7 @@ import { fallbackImageForCategory, getLot, toLot, formatINR, formatIstDateTime, 
 import { canonicalLink, jsonLdScript, SITE_ORIGIN } from "@/lib/seo";
 import { useTick } from "@/hooks/use-tick";
 import { useRegistration } from "@/hooks/use-registration";
+import { RfqDocumentCard } from "@/components/rfq-document-card";
 import { VendorStatusBanner } from "@/components/vendor-status-banner";
 import { useAuth } from "@/hooks/use-auth";
 import { api } from "@/lib/api-client";
@@ -221,7 +222,7 @@ function LotDetail() {
     return () => history.stop();
   }, [lot.id, lot.status, user?.id]);
   const emdOk = !lot.emdRequired || emdStatus === "confirmed";
-  const canBid = approved && lot.isRegistered && emdOk && lot.status === "live";
+  const canBid = approved && lot.isRegistered && emdOk && (!lot.rfqRequired || lot.myRfqStatus === "approved") && lot.status === "live";
   const lockEmd = async () => {
     setEmdBusy(true);
     try {
@@ -271,6 +272,7 @@ function LotDetail() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr]">
         {/* Left: image + facts */}
         <div className="min-w-0">
+          {lot.rfqRequired && primaryRole === "buyer" && <RfqDocumentCard code={lot.id} status={lot.myRfqStatus} registered={lot.isRegistered} registrationOpen={lot.registrationOpen} />}
           <div className="card-soft overflow-hidden">
             <div className="relative aspect-[4/3] bg-muted">
               <img

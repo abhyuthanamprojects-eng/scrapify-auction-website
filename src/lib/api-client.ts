@@ -577,6 +577,10 @@ class ScrapifyApiClient {
     return this.request<any>(`/auctions/${encodeURIComponent(code)}/pause`, { method: "POST", body: JSON.stringify(data) });
   }
 
+  async sellerCloseAuction(code: string, reason: string) {
+    return this.request<any>(`/auctions/${encodeURIComponent(code)}/seller-close`, { method: "POST", body: JSON.stringify({ reason }) });
+  }
+
   async resumeAuction(code: string) {
     return this.request<any>(`/auctions/${encodeURIComponent(code)}/resume`, { method: "POST" });
   }
@@ -713,6 +717,25 @@ class ScrapifyApiClient {
   /* ---------------- RFx Packages ---------------- */
   async getRfx(code: string) {
     return this.request<ApiResponse<any>>(`/auctions/${code}/rfx`);
+  }
+
+  async getRfqSubmissions(code: string) {
+    return this.request<{ data: Array<{ id: number; version: number; status: string; review_reason?: string | null; normalized_amount?: string | null }> }>(`/auctions/${encodeURIComponent(code)}/rfq-submissions`);
+  }
+
+  async submitRfqDocument(code: string, file: File) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("template_version", "1");
+    return this.request(`/auctions/${encodeURIComponent(code)}/rfq-submissions`, { method: "POST", body });
+  }
+
+  async downloadRfqTemplate(code: string): Promise<Blob> {
+    const res = await fetch(`${API_BASE_URL}/auctions/${encodeURIComponent(code)}/rfq-template`, {
+      headers: { ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+    });
+    if (!res.ok) throw new Error("Could not download the RFQ template.");
+    return res.blob();
   }
 
   async submitRfxResponse(code: string, packageId: number, answers: any) {
