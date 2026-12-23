@@ -126,7 +126,7 @@ function CreateEventWizard() {
   const tncFileRef = useRef<HTMLInputElement>(null);
   const photographsFileRef = useRef<HTMLInputElement>(null);
   // Step 6: RFx
-  const [enableRfx, setEnableRfx] = useState(true);
+  const [enableRfx, setEnableRfx] = useState(false);
   // Step 7: Participants
   const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
   // Step 8: Commercials
@@ -1202,8 +1202,8 @@ function CreateEventWizard() {
 
         {step === 5 && (
           <Card
-            title="Step 6 — RFx Technical Questionnaire"
-            desc="Configure pre-qualification questionnaire and scorecards"
+            title="Step 6 — RFQ Qualification"
+            desc="Require admin approval of buyer quotation PDFs before bidding"
           >
             <div className="space-y-4 text-xs">
               <label className="flex items-center gap-2 font-bold text-sm text-foreground">
@@ -1213,23 +1213,12 @@ function CreateEventWizard() {
                   onChange={(e) => setEnableRfx(e.target.checked)}
                   className="rounded"
                 />
-                Mandatory Technical Qualification before Live Bidding
+                Require RFQ document approval before bidding
               </label>
               {enableRfx && (
-                <div className="space-y-2 rounded-xl bg-muted/40 p-4">
-                  <div className="font-bold text-foreground">Default Evaluator Sections:</div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <div className="bg-card p-3 rounded border">
-                      1. Statutory GST & Compliance (30%)
-                    </div>
-                    <div className="bg-card p-3 rounded border">
-                      2. Technical Machinery / Fleet (40%)
-                    </div>
-                    <div className="bg-card p-3 rounded border">
-                      3. Safety ISO Certification (30%)
-                    </div>
-                  </div>
-                </div>
+                <p className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
+                  Buyers must submit a quotation PDF and receive admin approval before bidding.
+                </p>
               )}
             </div>
           </Card>
