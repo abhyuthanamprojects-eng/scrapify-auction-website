@@ -114,7 +114,7 @@ function LiveRoom() {
     setLiveState(null);
     setLiveBids([]);
     setStateError("");
-    if (!approved || !emdConfirmed) return;
+    if (!approved || !emdConfirmed || (lot.rfqRequired && lot.myRfqStatus !== "approved")) return;
 
     const current = createLivePoller({
       load: (signal) => Promise.all([api.getLiveState(lot.id, signal), api.getAuctionBids(lot.id, signal)]),
@@ -136,7 +136,7 @@ function LiveRoom() {
       current.stop();
       if (poller.current === current) poller.current = null;
     };
-  }, [lot.id, approved, emdConfirmed]);
+  }, [lot.id, lot.rfqRequired, lot.myRfqStatus, approved, emdConfirmed]);
 
   const endsAt = liveState?.active_slot?.ends_at
     ? Date.parse(liveState.active_slot.ends_at)
@@ -210,7 +210,7 @@ function LiveRoom() {
     return true;
   };
 
-  if (!approved || !emdConfirmed) {
+  if (!approved || !emdConfirmed || (lot.rfqRequired && lot.myRfqStatus !== "approved")) {
     return (
       <Shell>
         <div className="card-soft mx-auto max-w-lg p-8 text-center">
@@ -219,7 +219,9 @@ function LiveRoom() {
             Bidding room locked
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {!approved
+            {lot.rfqRequired && lot.myRfqStatus !== "approved"
+              ? "Your RFQ must be approved before entering the bidding room. Check the auction details."
+              : !approved
               ? "Only approved vendors can participate. Complete registration and wait for admin approval."
               : "Only EMD-confirmed vendors enter the live room. Register for this auction and pay the EMD."}
           </p>
