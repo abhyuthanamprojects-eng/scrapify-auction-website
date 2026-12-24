@@ -1,20 +1,31 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { z } from "zod";
 import { Gavel } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { redirectIfAuthenticated } from "@/lib/route-guards";
 import { canonicalLink } from "@/lib/seo";
 
-const searchSchema = z.object({
-  mode: z.enum(["signin", "signup"]).optional(),
-  role: z.enum(["buyer", "seller"]).optional(),
-  redirect: z.string().optional(),
-});
+type AuthSearch = {
+  mode?: "signin" | "signup";
+  role?: "buyer" | "seller";
+  redirect?: string;
+};
+
+function parseAuthSearch(search: Record<string, unknown>): AuthSearch {
+  const { mode, role, redirect } = search;
+  if (
+    (mode !== undefined && mode !== "signin" && mode !== "signup") ||
+    (role !== undefined && role !== "buyer" && role !== "seller") ||
+    (redirect !== undefined && typeof redirect !== "string")
+  ) {
+    throw new Error("Invalid authentication search parameters.");
+  }
+  return { mode, role, redirect };
+}
 
 export const Route = createFileRoute("/auth")({
   beforeLoad: ({ location }) => location.hash.includes("reset_token=") ? undefined : redirectIfAuthenticated(),
-  validateSearch: (s) => searchSchema.parse(s),
+  validateSearch: parseAuthSearch,
   head: () => ({
     meta: [
       { title: "Sign In — Scrapify Auctions" },
@@ -43,7 +54,7 @@ const isStrongPassword = (value: string) =>
 
 function AuthPage() {
   const navigate = useNavigate();
-  const search = Route.useSearch() as z.infer<typeof searchSchema>;
+  const search = Route.useSearch() as AuthSearch;
   const [mode, setMode] = useState<"signin" | "signup">(search.mode ?? "signin");
   const [role, setRole] = useState<Role>(search.role ?? "buyer");
   const [fullName, setFullName] = useState("");

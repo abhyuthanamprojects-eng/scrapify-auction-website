@@ -17,7 +17,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { useRegistration } from "@/hooks/use-registration";
-import { signInWithPopup } from "firebase/auth";
+import { signInWithPopup } from "@firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase";
 import type { RegistrationState, WizardStep } from "@/lib/registration-store";
 import { clearRegistration, MATERIALS } from "@/lib/registration-store";
