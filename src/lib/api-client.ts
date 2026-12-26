@@ -520,7 +520,7 @@ class ScrapifyApiClient {
   }
 
   async getAuction(code: string, signal?: AbortSignal) {
-    return this.request<any>(`/auctions/${code}`, { signal });
+    return this.request<any>(`/auctions/${code}`, { signal, cache: "no-store" });
   }
 
   async getAuctionLots(code: string) {
@@ -529,7 +529,7 @@ class ScrapifyApiClient {
 
   async getAuctionBids(code: string, signal?: AbortSignal, lot?: string) {
     const query = lot ? `?lot=${encodeURIComponent(lot)}` : "";
-    return this.request<any>(`/auctions/${code}/bids${query}`, { signal });
+    return this.request<any>(`/auctions/${code}/bids${query}`, { signal, cache: "no-store" });
   }
 
   async markInterested(code: string, anonKey?: string) {
@@ -673,7 +673,7 @@ class ScrapifyApiClient {
 
   /* ---------------- Live Bidding ---------------- */
   async getLiveState(code: string, signal?: AbortSignal) {
-    return this.request<any>(`/auctions/${code}/live-state`, { signal });
+    return this.request<any>(`/auctions/${code}/live-state`, { signal, cache: "no-store" });
   }
 
   async getAuctionResult(code: string) {

@@ -62,26 +62,7 @@ export const Route = createFileRoute("/lots/$id")({
       }
       throw error;
     }
-    let emdStatus: EmdStatus = "not_paid";
-    if (api.getToken()) {
-      try {
-        const response = await api.getEmd({ auction: params.id });
-        const rows = Array.isArray(response?.data?.data)
-          ? response.data.data
-          : Array.isArray(response?.data)
-            ? response.data
-            : [];
-        const row = rows.find((item: any) =>
-          [item.auction_id, item.auction_code, item.auction?.id, item.auction?.code]
-            .filter((value) => value != null)
-            .some((value) => String(value) === params.id),
-        );
-        emdStatus = normalizeEmdStatus(row?.status ?? row?.state ?? row?.payment_status);
-      } catch {
-        // Public listing remains available when EMD state lookup fails.
-      }
-    }
-    return { lot, emdStatus };
+    return { lot };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
@@ -159,24 +140,26 @@ export const Route = createFileRoute("/lots/$id")({
 });
 
 function LotDetail() {
-  const { lot: initialLot, emdStatus: initialEmdStatus } = Route.useLoaderData() as {
-    lot: Lot;
-    emdStatus: EmdStatus;
-  };
+  const { lot: initialLot } = Route.useLoaderData() as { lot: Lot };
   const [lot, setLot] = useState(initialLot);
+  const { primaryRole, user } = useAuth();
+  const auctionPoller = useRef<ReturnType<typeof createLivePoller> | null>(null);
   useEffect(() => { setLot(initialLot); }, [initialLot]);
   useEffect(() => {
-    if (lot.status === "ended") return;
+    if (lot.status === "ended" && !api.getToken()) return;
     const status = createLivePoller({
       load: (signal) => api.getAuction(initialLot.id, signal),
       onData: (response) => setLot(toLot(response.data ?? response)),
       onError: () => {},
-      intervalMs: 5000,
+      intervalMs: lot.status === "ended" ? 60000 : 5000,
     });
+    auctionPoller.current = status;
     void status.refresh();
-    return () => status.stop();
-  }, [initialLot.id, lot.status]);
-  const { primaryRole, user } = useAuth();
+    return () => {
+      status.stop();
+      auctionPoller.current = null;
+    };
+  }, [initialLot.id, lot.status, user?.id]);
   useTick(1000);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
@@ -197,7 +180,7 @@ function LotDetail() {
   const approved = user?.vendor?.status === "approved";
   const pending = user?.vendor?.status === "pending" || (state.paymentSubmitted && !approved && !user);
   const part = lot.isRegistered ? { lotId: lot.id } : undefined;
-  const [emdStatus, setEmdStatus] = useState<EmdStatus>(initialEmdStatus);
+  const emdStatus = normalizeEmdStatus(lot.emdStatus);
   const [emdBusy, setEmdBusy] = useState(false);
   const [watching, setWatching] = useState(lot.isInterested);
   const [watchBusy, setWatchBusy] = useState(false);
@@ -226,9 +209,8 @@ function LotDetail() {
   const lockEmd = async () => {
     setEmdBusy(true);
     try {
-      const response = await api.lockEmd(lot.id);
-      const status = normalizeEmdStatus(response?.data?.status ?? response?.status ?? "pending");
-      setEmdStatus(status);
+      await api.lockEmd(lot.id);
+      await auctionPoller.current?.refresh();
     } catch (error) {
       // Keep the user on the listing and show the server's actual reason.
       window.alert(error instanceof Error ? error.message : "Unable to lock EMD.");
@@ -272,7 +254,7 @@ function LotDetail() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1.4fr_1fr]">
         {/* Left: image + facts */}
         <div className="min-w-0">
-          {lot.rfqRequired && primaryRole === "buyer" && <RfqDocumentCard code={lot.id} status={lot.myRfqStatus} registered={lot.isRegistered} registrationOpen={lot.registrationOpen} />}
+          {lot.rfqRequired && primaryRole === "buyer" && <RfqDocumentCard code={lot.id} status={lot.myRfqStatus} registered={lot.isRegistered} registrationOpen={lot.registrationOpen} onSubmitted={() => auctionPoller.current?.refresh()} />}
           <div className="card-soft overflow-hidden">
             <div className="relative aspect-[4/3] bg-muted">
               <img
@@ -542,7 +524,9 @@ function LotDetail() {
                         ? lot.registrationOpen ? "Register before the auction starts to participate" : "Registration has closed; this auction is view-only"
                       : !emdOk
                         ? "Pay and get EMD confirmed to bid"
-                        : "Auction is not live"
+                        : lot.rfqRequired && lot.myRfqStatus !== "approved"
+                          ? "RFQ approval is required to bid"
+                          : "Auction is not live"
                   }
                   className="mt-4 w-full cursor-not-allowed rounded-full bg-[color:var(--auction)] px-6 py-3.5 font-display text-base font-bold text-white opacity-50"
                 >

@@ -10,14 +10,14 @@ import {
   X,
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
-import { getLot, formatINR, type Lot } from "@/lib/auction-data";
+import { getLot, toLot, formatINR, type Lot } from "@/lib/auction-data";
 import { api } from "@/lib/api-client";
 import { bidderDisplay } from "@/lib/bidder-alias";
 import { createLivePoller } from "@/lib/live-polling";
 import { bidLimit, validBid, formatBidTime } from "@/lib/bid-limit";
 import { ClientRoleGate } from "@/components/client-role-gate";
 import { useTick } from "@/hooks/use-tick";
-import { useRegistration } from "@/hooks/use-registration";
+import { useAuth } from "@/hooks/use-auth";
 import {
   lotType,
   subLots,
@@ -67,54 +67,43 @@ export const Route = createFileRoute("/live/$id")({
 });
 
 function LiveRoom() {
-  const { lot } = Route.useLoaderData() as { lot: Lot };
+  const { lot: initialLot } = Route.useLoaderData() as { lot: Lot };
+  const [lot, setLot] = useState(initialLot);
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
   useTick(1000);
-  const { state } = useRegistration();
   const [liveState, setLiveState] = useState<any>(null);
   const [serverOffset, setServerOffset] = useState(0);
   const [liveBids, setLiveBids] = useState<any[]>([]);
   const [stateError, setStateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [emdConfirmed, setEmdConfirmed] = useState(false);
-  const [approved, setApproved] = useState(false);
   const poller = useRef<ReturnType<typeof createLivePoller> | null>(null);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const approved = ["approved", "verified", "active"].includes(user?.vendor?.status ?? "");
+  const emdConfirmed = !lot.emdRequired || ["confirmed", "success", "paid", "locked"].includes(lot.emdStatus ?? "");
+  const rfqApproved = !lot.rfqRequired || lot.myRfqStatus === "approved";
+  const canEnter = approved && lot.isRegistered && emdConfirmed && rfqApproved;
 
   useEffect(() => {
-    let active = true;
-    void Promise.all([api.me(), api.getEmd({ auction: lot.id })])
-      .then(([meResponse, emdResponse]) => {
-        if (!active) return;
-        const user = meResponse?.user ?? meResponse?.data?.user ?? meResponse?.data ?? {};
-        const vendorStatus = String(
-          user?.vendor_status ?? user?.vendor?.status ?? user?.vendor?.approval_status ?? user?.status ?? "",
-        ).toLowerCase();
-        setApproved(["approved", "verified", "active"].includes(vendorStatus));
-        const rows = Array.isArray(emdResponse?.data?.data)
-          ? emdResponse.data.data
-          : Array.isArray(emdResponse?.data)
-            ? emdResponse.data
-            : [];
-        const row = rows.find((item: any) =>
-          [item.auction_id, item.auction_code, item.auction?.id, item.auction?.code]
-            .filter((value) => value != null)
-            .some((value) => String(value) === lot.id),
-        );
-        setEmdConfirmed(!lot.emdRequired || ["confirmed", "success", "paid", "locked"].includes(
-          String(row?.status ?? row?.state ?? row?.payment_status ?? "").toLowerCase(),
-        ));
-      })
-      .catch(() => {
-        if (active) setApproved(false);
-      });
-    return () => { active = false; };
-  }, [lot.id, lot.emdRequired, state.vendorStatus]);
+    setLot(initialLot);
+    setEligibilityError("");
+    const eligibility = createLivePoller({
+      load: (signal) => api.getAuction(initialLot.id, signal),
+      onData: (response) => {
+        setLot(toLot(response.data ?? response));
+        setEligibilityError("");
+      },
+      onError: () => setEligibilityError("Unable to refresh your auction eligibility. Retrying automatically."),
+    });
+    void eligibility.refresh();
+    return () => eligibility.stop();
+  }, [initialLot, user?.id]);
 
   useEffect(() => {
     setLiveState(null);
     setLiveBids([]);
     setStateError("");
-    if (!approved || !emdConfirmed || (lot.rfqRequired && lot.myRfqStatus !== "approved")) return;
+    if (!canEnter) return;
 
     const current = createLivePoller({
       load: (signal) => Promise.all([api.getLiveState(lot.id, signal), api.getAuctionBids(lot.id, signal)]),
@@ -136,7 +125,7 @@ function LiveRoom() {
       current.stop();
       if (poller.current === current) poller.current = null;
     };
-  }, [lot.id, lot.rfqRequired, lot.myRfqStatus, approved, emdConfirmed]);
+  }, [lot.id, canEnter]);
 
   const endsAt = liveState?.active_slot?.ends_at
     ? Date.parse(liveState.active_slot.ends_at)
@@ -189,8 +178,12 @@ function LiveRoom() {
       setError("Bidding is closed or paused.");
       return false;
     }
-    if (stateError) {
+    if (eligibilityError || stateError) {
       setError("Live updates are unavailable. Wait for the room to reconnect before bidding.");
+      return false;
+    }
+    if (liveState?.can_bid !== true) {
+      setError("The auction server has not enabled bidding for your account. Check the auction details.");
       return false;
     }
     if (current == null || !Number.isFinite(current)) {
@@ -210,27 +203,27 @@ function LiveRoom() {
     return true;
   };
 
-  if (!approved || !emdConfirmed || (lot.rfqRequired && lot.myRfqStatus !== "approved")) {
+  if (!canEnter) {
     return (
       <Shell>
         <div className="card-soft mx-auto max-w-lg p-8 text-center">
           <ShieldCheck className="mx-auto h-8 w-8 text-[color:var(--auction)]" />
           <h1 className="mt-3 font-display text-2xl font-extrabold">
-            Bidding room locked
+            {loading ? "Checking bidding access…" : "Bidding room locked"}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {lot.rfqRequired && lot.myRfqStatus !== "approved"
-              ? "Your RFQ must be approved before entering the bidding room. Check the auction details."
-              : !approved
-              ? "Only approved vendors can participate. Complete registration and wait for admin approval."
-              : "Only EMD-confirmed vendors enter the live room. Register for this auction and pay the EMD."}
+            {eligibilityError || (loading ? "Checking your buyer account." :
+              !approved ? "Only approved vendors can participate. Complete verification and wait for approval." :
+              !lot.isRegistered ? "Register for this auction before entering the bidding room." :
+              !rfqApproved ? "Your RFQ must be approved before entering the bidding room. This page will update automatically." :
+              "Your EMD must be confirmed before entering the bidding room.")}
           </p>
           <Link
             to="/lots/$id"
             params={{ id: lot.id }}
             className="mt-6 inline-flex items-center gap-2 rounded-full bg-[color:var(--auction)] px-5 py-2.5 text-sm font-semibold text-white"
           >
-            {approved ? "Register & pay EMD" : "Go to registration"}
+            Back to auction details
           </Link>
         </div>
       </Shell>
@@ -413,7 +406,7 @@ function LiveRoom() {
 
                 <button
                   onClick={() => { if (validate()) { setAmount(amount); setConfirm(true); } }}
-                  disabled={over || !!stateError || current == null}
+                  disabled={over || !!eligibilityError || !!stateError || liveState?.can_bid !== true || current == null}
                   className="mt-4 w-full rounded-full bg-[color:var(--auction)] px-6 py-3.5 font-display text-base font-bold text-white shadow-[0_10px_30px_-10px_rgba(249,115,22,0.7)] hover:brightness-110"
                 >
                   <span className="inline-flex items-center gap-2">
@@ -473,8 +466,9 @@ function LiveRoom() {
                     }
                     const freshLimit = bidLimit(isReverse, selectedPart?.startPrice ?? Number(fresh.starting_price_inr),
                       price, Number(fresh.bid_increment_inr));
-                    if (fresh.status !== "live" || !validBid(amount, freshLimit, isReverse)) {
+                    if (fresh.status !== "live" || fresh.can_bid !== true || !validBid(amount, freshLimit, isReverse)) {
                       setError(fresh.status !== "live" ? "Bidding has ended or paused."
+                        : fresh.can_bid !== true ? "Your account is not currently eligible to bid."
                         : `The valid bid limit changed to ${formatINR(freshLimit)}. Review your bid again.`);
                       setConfirm(false);
                       await poller.current?.refresh();
@@ -494,7 +488,7 @@ function LiveRoom() {
                     setConfirm(false);
                   } finally { setSubmitting(false); }
                 }}
-                disabled={submitting || !!stateError}
+                disabled={submitting || !!eligibilityError || !!stateError || liveState?.can_bid !== true}
                 className="flex-1 rounded-full bg-[color:var(--auction)] py-2.5 text-sm font-bold text-white"
               >
                 Confirm bid

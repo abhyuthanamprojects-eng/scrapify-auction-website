@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 
-export function RfqDocumentCard({ code, status, registered, registrationOpen }: {
-  code: string; status: string | null; registered: boolean; registrationOpen: boolean;
+export function RfqDocumentCard({ code, status, registered, registrationOpen, onSubmitted }: {
+  code: string; status: string | null; registered: boolean; registrationOpen: boolean; onSubmitted?: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,8 +38,9 @@ export function RfqDocumentCard({ code, status, registered, registrationOpen }: 
     setBusy(true); setError("");
     try {
       await api.submitRfqDocument(code, file);
-      const result = await api.getRfqSubmissions(code);
-      setCurrent(result.data[0]?.status ?? "review_required"); setFile(null);
+      setCurrent("review_required");
+      setFile(null);
+      onSubmitted?.();
     } catch (e) { setError(e instanceof Error ? e.message : "RFQ submission failed."); }
     finally { setBusy(false); }
   }

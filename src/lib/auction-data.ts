@@ -23,6 +23,7 @@ export type Lot = {
   emdRequired: boolean;
   rfqRequired: boolean;
   myRfqStatus: string | null;
+  emdStatus: string | null;
   increment: number;
   bidExtensionMinutes?: number;
   reserve: number;
@@ -126,6 +127,7 @@ export function toLot(row: ApiAuction): Lot {
     emdRequired: row.emd_required !== false,
     rfqRequired: row.rfq_required === true,
     myRfqStatus: typeof row.my_rfq_status === "string" ? row.my_rfq_status : null,
+    emdStatus: typeof row.emd_status === "string" ? row.emd_status : null,
     increment: numeric(row.bid_increment_inr),
     bidExtensionMinutes: numeric(row.bid_extension_minutes) || undefined,
     reserve: numeric(row.reserve_price_inr),
